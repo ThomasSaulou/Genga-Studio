@@ -1,5 +1,4 @@
 <script setup>
-import CampaignForm from './components/CampaignForm.vue'
 import { Sparkles } from 'lucide-vue-next'
 </script>
 
@@ -8,7 +7,7 @@ import { Sparkles } from 'lucide-vue-next'
     <!-- Header -->
     <header class="border-b bg-white/80 backdrop-blur-sm sticky top-0 z-50">
       <div class="container mx-auto px-4 py-4 flex items-center justify-between">
-        <div class="flex items-center gap-3">
+        <router-link to="/" class="flex items-center gap-3">
           <div class="w-10 h-10 bg-primary rounded-lg flex items-center justify-center">
             <Sparkles class="w-6 h-6 text-white" />
           </div>
@@ -16,27 +15,29 @@ import { Sparkles } from 'lucide-vue-next'
             <h1 class="text-2xl font-bold text-gray-900">Genga Studio</h1>
             <p class="text-sm text-muted-foreground">Campaign Builder</p>
           </div>
-        </div>
-        <div class="text-sm text-muted-foreground">
-          Create beautiful marketing campaigns
-        </div>
+        </router-link>
+        <nav class="flex gap-4">
+          <router-link 
+            to="/" 
+            class="px-4 py-2 rounded-md hover:bg-gray-100 transition-colors"
+            :class="{ 'bg-gray-100 font-medium': $route.path === '/' }"
+          >
+            Create Campaign
+          </router-link>
+          <router-link 
+            to="/campaigns" 
+            class="px-4 py-2 rounded-md hover:bg-gray-100 transition-colors"
+            :class="{ 'bg-gray-100 font-medium': $route.path === '/campaigns' }"
+          >
+            View Campaigns
+          </router-link>
+        </nav>
       </div>
     </header>
 
     <!-- Main Content -->
-    <main class="container mx-auto px-4 py-8">
-      <div class="max-w-5xl mx-auto">
-        <div class="mb-8 text-center">
-          <h2 class="text-3xl font-bold text-gray-900 mb-2">
-            Build Your Campaign
-          </h2>
-          <p class="text-muted-foreground">
-            Fill in the details below to create your campaign configuration
-          </p>
-        </div>
-
-        <CampaignForm />
-      </div>
+    <main>
+      <router-view />
     </main>
 
     <!-- Footer -->
@@ -47,4 +48,3 @@ import { Sparkles } from 'lucide-vue-next'
     </footer>
   </div>
 </template>
-
