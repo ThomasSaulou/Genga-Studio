@@ -8,7 +8,6 @@ This module handles the complete campaign generation pipeline:
 4. Localize images for different markets
 """
 
-import asyncio
 from typing import Dict, Any
 from database import SessionLocal, Campaign, Job
 from core.generate_heroes import generate_heroes
@@ -44,9 +43,10 @@ async def process_campaign(job_id: str):
         print(f"🎯 Total Creatives: {campaign['total_creatives']}")
         print(f"{'='*80}\n")
         
-        # Step 2 - Generate hero images
+        # Step 2 - Generate hero images (1 per product)
+        expected_heroes = len(campaign['products'])
         heroes = await generate_heroes(job_id, campaign)
-        print(f"✅ Generated {len(heroes)} hero images")
+        print(f"✅ Generated {len(heroes)}/{expected_heroes} hero images")
         
         # TODO: Step 3 - Resize heroes
         # resized = await resize_images(job_id, campaign, heroes)

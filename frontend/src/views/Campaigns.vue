@@ -460,6 +460,7 @@ const loadingDetails = ref(false)
 const activeTab = ref('brief')
 const heroes = ref([])
 const loadingHeroes = ref(false)
+const expectedHeroesFromServer = ref(0)
 
 const API_URL = 'http://localhost:8000'
 
@@ -478,7 +479,11 @@ const selectedCampaignStatus = computed(() => {
 })
 
 // Calculate expected number of heroes (products × markets)
+// Use server value if available, otherwise calculate from campaign data
 const expectedHeroesCount = computed(() => {
+  if (expectedHeroesFromServer.value > 0) {
+    return expectedHeroesFromServer.value
+  }
   if (!selectedCampaign.value) return 0
   return selectedCampaign.value.products.length * selectedCampaign.value.target_markets.length
 })
@@ -558,6 +563,11 @@ const startCampaignSSE = () => {
     `${API_URL}/api/campaign/${selectedCampaignId.value}/stream`,
     async (data, eventType) => {
       if (eventType === 'update') {
+        // Update expected heroes count
+        if (data.expected_heroes) {
+          expectedHeroesFromServer.value = data.expected_heroes
+        }
+        
         // Update campaign status in the list
         const campaignIndex = campaigns.value.findIndex(c => c.id === selectedCampaignId.value)
         if (campaignIndex !== -1) {
@@ -571,6 +581,11 @@ const startCampaignSSE = () => {
           await fetchHeroes()
         }
       } else if (eventType === 'complete') {
+        // Update expected heroes count
+        if (data.expected_heroes) {
+          expectedHeroesFromServer.value = data.expected_heroes
+        }
+        
         // Final fetch when complete
         await fetchHeroes()
       }
