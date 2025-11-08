@@ -1,30 +1,6 @@
 <script setup>
-import { ref } from 'vue'
 import CampaignForm from './components/CampaignForm.vue'
 import { Sparkles } from 'lucide-vue-next'
-
-const showJsonOutput = ref(false)
-const generatedJson = ref(null)
-
-const handleJsonGenerated = (data) => {
-  generatedJson.value = data
-  showJsonOutput.value = true
-}
-
-const downloadJson = () => {
-  const dataStr = JSON.stringify(generatedJson.value, null, 2)
-  const dataBlob = new Blob([dataStr], { type: 'application/json' })
-  const url = URL.createObjectURL(dataBlob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${generatedJson.value.campaign_name.toLowerCase().replace(/ /g, '_')}_campaign.json`
-  link.click()
-  URL.revokeObjectURL(url)
-}
-
-const copyToClipboard = () => {
-  navigator.clipboard.writeText(JSON.stringify(generatedJson.value, null, 2))
-}
 </script>
 
 <template>
@@ -59,31 +35,7 @@ const copyToClipboard = () => {
           </p>
         </div>
 
-        <CampaignForm @json-generated="handleJsonGenerated" />
-
-        <!-- JSON Output Section -->
-        <div v-if="showJsonOutput" class="mt-8">
-          <div class="bg-white rounded-lg border shadow-sm p-6">
-            <div class="flex items-center justify-between mb-4">
-              <h3 class="text-lg font-semibold">Generated Configuration</h3>
-              <div class="flex gap-2">
-                <button
-                  @click="copyToClipboard"
-                  class="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
-                >
-                  Copy
-                </button>
-                <button
-                  @click="downloadJson"
-                  class="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-white bg-primary rounded-md hover:bg-primary/90"
-                >
-                  Download JSON
-                </button>
-              </div>
-            </div>
-            <pre class="bg-slate-950 text-slate-50 p-4 rounded-md overflow-x-auto text-sm">{{ JSON.stringify(generatedJson, null, 2) }}</pre>
-          </div>
-        </div>
+        <CampaignForm />
       </div>
     </main>
 
