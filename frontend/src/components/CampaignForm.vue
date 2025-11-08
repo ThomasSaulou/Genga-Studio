@@ -11,8 +11,6 @@ import CardContent from './ui/CardContent.vue'
 import Label from './ui/Label.vue'
 import { FileText, ShoppingBag, Globe, Users, MessageSquare, Palette, Maximize, Plus, Trash2, Upload, Smartphone } from 'lucide-vue-next'
 
-const emit = defineEmits(['json-generated'])
-
 // Form data
 const formData = reactive({
   campaign_name: '',
@@ -128,14 +126,14 @@ const loadExample = async () => {
     formData.additional_information = data.additional_information
     
     // Show success feedback
-    alert('✅ GreenTea+ example campaign loaded successfully!')
+    // alert('✅ GreenTea+ example campaign loaded successfully!')
   } catch (error) {
     console.error('Error loading example:', error)
     alert('❌ Failed to load example campaign. Please check the console for details.')
   }
 }
 
-const generateJson = () => {
+const generateJson = async () => {
   // Build the JSON structure
   const outputData = {
     campaign_name: formData.campaign_name,
@@ -156,7 +154,34 @@ const generateJson = () => {
     additional_information: formData.additional_information
   }
   
-  emit('json-generated', outputData)
+  // Send to backend
+  try {
+    console.log('📤 Sending to backend:', outputData)
+    
+    const response = await fetch('http://localhost:8000/api/campaign', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(outputData)
+    })
+    
+    console.log('📥 Response status:', response.status)
+    console.log('📥 Response headers:', response.headers)
+    
+    if (!response.ok) {
+      const errorText = await response.text()
+      console.error('❌ Error response:', errorText)
+      throw new Error(`Backend returned ${response.status}: ${errorText}`)
+    }
+    
+    const result = await response.json()
+    console.log('✅ Backend response:', result)
+    alert(`✅ Campaign "${outputData.campaign_name}" sent successfully!\nCampaign ID: ${result.campaign_id}`)
+  } catch (error) {
+    console.error('❌ Error sending to backend:', error)
+    alert(`⚠️ Error: ${error.message}\n\nMake sure the API is running on http://localhost:8000`)
+  }
 }
 
 const clearForm = () => {
@@ -512,7 +537,7 @@ const clearForm = () => {
         Clear Form
       </Button>
       <Button @click="generateJson" size="lg" class="px-8">
-        Generate JSON
+        Generate
       </Button>
     </div>
   </div>
