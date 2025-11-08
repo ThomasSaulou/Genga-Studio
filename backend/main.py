@@ -1,16 +1,23 @@
-from fastapi import FastAPI, BackgroundTasks
+from fastapi import FastAPI, BackgroundTasks, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from sse_starlette.sse import EventSourceResponse
 import uvicorn
 import asyncio
 import json
+from pathlib import Path
+from typing import AsyncGenerator
 
 from models import CampaignData, JobResponse, JobStatus
-from utils.job_manager import create_job, get_job, update_job_progress
+from utils.job_manager import create_job, get_job
 from core.process_campaign import process_campaign
 
 # Initialize FastAPI app
 app = FastAPI(title="Genga Studio API", version="1.0.0")
+
+# Mount static files for generated images
+STORAGE_DIR = Path(__file__).resolve().parent / "storage"
+app.mount("/storage", StaticFiles(directory=str(STORAGE_DIR)), name="storage")
 
 # Configure CORS
 app.add_middleware(
@@ -112,6 +119,164 @@ def get_campaign_details(campaign_id: str):
         }
     finally:
         db.close()
+
+@app.get("/api/campaign/{campaign_id}/heroes")
+def get_campaign_heroes(campaign_id: str):
+    """Get list of generated hero images for a campaign"""
+    heroes_dir = STORAGE_DIR / "outputs" / "heroes" / campaign_id
+    
+    if not heroes_dir.exists():
+        return {"heroes": []}
+    
+    heroes = []
+    for img_path in heroes_dir.glob("*.png"):
+        # Extract product and market from filename
+        filename = img_path.stem  # filename without extension
+        parts = filename.split('_', 1)
+        
+        heroes.append({
+            "filename": img_path.name,
+            "url": f"/storage/outputs/heroes/{campaign_id}/{img_path.name}",
+            "product": parts[0] if len(parts) > 0 else "Unknown",
+            "market": parts[1] if len(parts) > 1 else "Unknown"
+        })
+    
+    return {"heroes": heroes}
+
+@app.get("/api/campaign/{campaign_id}/stream")
+async def stream_campaign_updates(request: Request, campaign_id: str):
+    """
+    SSE endpoint for real-time campaign updates
+    Streams job status and heroes progress
+    """
+    async def event_generator() -> AsyncGenerator[dict, None]:
+        from database import SessionLocal, Campaign
+        
+        try:
+            # Get expected heroes count (1 per product)
+            db = SessionLocal()
+            campaign = db.query(Campaign).filter(Campaign.id == campaign_id).first()
+            expected_heroes = len(campaign.products) if campaign else 0
+            db.close()
+            
+            while True:
+                # Check if client disconnected
+                if await request.is_disconnected():
+                    break
+                
+                # Get job status
+                job = get_job(campaign_id)
+                if not job:
+                    yield {
+                        "event": "error",
+                        "data": json.dumps({"error": "Job not found"})
+                    }
+                    break
+                
+                # Get actual heroes count from filesystem
+                heroes_dir = STORAGE_DIR / "outputs" / "heroes" / campaign_id
+                heroes_count = len(list(heroes_dir.glob("*.png"))) if heroes_dir.exists() else 0
+                
+                # Send update
+                yield {
+                    "event": "update",
+                    "data": json.dumps({
+                        "job_id": job["job_id"],
+                        "status": job["status"],
+                        "progress": job["progress"],
+                        "completed_creatives": job["completed_creatives"],
+                        "total_creatives": job["total_creatives"],
+                        "current_task": job.get("current_task"),
+                        "heroes_count": heroes_count,
+                        "expected_heroes": expected_heroes
+                    })
+                }
+                
+                # If job is completed or failed, send final update and close
+                if job["status"] in ["completed", "failed"]:
+                    yield {
+                        "event": "complete",
+                        "data": json.dumps({
+                            "status": job["status"],
+                            "message": "Job finished",
+                            "heroes_count": heroes_count,
+                            "expected_heroes": expected_heroes
+                        })
+                    }
+                    break
+                
+                # Wait before next update
+                await asyncio.sleep(1)
+                
+        except asyncio.CancelledError:
+            # Client disconnected
+            pass
+    
+    return EventSourceResponse(event_generator())
+
+@app.get("/api/campaigns/stream")
+async def stream_campaigns_list(request: Request):
+    """
+    SSE endpoint for campaigns list updates
+    """
+    async def event_generator() -> AsyncGenerator[dict, None]:
+        from database import SessionLocal, Campaign, Job
+        
+        try:
+            while True:
+                # Check if client disconnected
+                if await request.is_disconnected():
+                    break
+                
+                # Get campaigns with status
+                db = SessionLocal()
+                try:
+                    campaigns = db.query(Campaign).order_by(Campaign.created_at.desc()).all()
+                    result = []
+                    
+                    has_active = False
+                    for c in campaigns:
+                        job = db.query(Job).filter(Job.campaign_id == c.id).first()
+                        status = job.status.value if job else "unknown"
+                        
+                        if status in ["processing", "pending"]:
+                            has_active = True
+                        
+                        result.append({
+                            "id": c.id,
+                            "campaign_name": c.campaign_name,
+                            "created_at": c.created_at.isoformat(),
+                            "products_count": len(c.products),
+                            "markets_count": len(c.target_markets),
+                            "status": status,
+                            "progress": job.progress if job else 0,
+                            "completed_creatives": job.completed_creatives if job else 0,
+                            "total_creatives": job.total_creatives if job else 0
+                        })
+                    
+                    yield {
+                        "event": "campaigns",
+                        "data": json.dumps(result)
+                    }
+                    
+                    # If no active jobs, close stream
+                    if not has_active:
+                        yield {
+                            "event": "complete",
+                            "data": json.dumps({"message": "All jobs completed"})
+                        }
+                        break
+                        
+                finally:
+                    db.close()
+                
+                # Wait before next update
+                await asyncio.sleep(2)
+                
+        except asyncio.CancelledError:
+            pass
+    
+    return EventSourceResponse(event_generator())
 
 @app.delete("/api/campaign/{campaign_id}")
 def delete_campaign(campaign_id: str):

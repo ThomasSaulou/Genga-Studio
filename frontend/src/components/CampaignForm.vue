@@ -34,7 +34,7 @@ const formData = reactive({
   additional_information: ''
 })
 
-const aspectRatioOptions = ['1:1', '4:3', '2:3', '16:9', '9:16', '3:4', '21:9']
+const aspectRatioOptions = ['1:1', '9:16', '16:9']
 const logoPlacementOptions = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'center']
 
 // Platform presets for aspect ratios

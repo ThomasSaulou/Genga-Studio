@@ -40,3 +40,8 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+# Storage (generated files)
+backend/storage/outputs/
+backend/storage/campaigns.db
+backend/storage/*.log
+
