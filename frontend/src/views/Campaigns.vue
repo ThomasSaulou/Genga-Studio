@@ -323,10 +323,51 @@
                 </p>
               </CardHeader>
               <CardContent>
-                <div class="text-center py-12 text-muted-foreground">
+                <!-- Show skeletons if campaign is processing/pending and no heroes yet -->
+                <div v-if="shouldShowSkeletons" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div v-for="i in expectedHeroesCount" :key="i" class="space-y-2">
+                    <Skeleton class="h-48 w-full rounded-lg" />
+                    <Skeleton class="h-4 w-3/4" />
+                    <Skeleton class="h-4 w-1/2" />
+                  </div>
+                </div>
+
+                <!-- Empty State (only if completed and no heroes) -->
+                <div v-else-if="heroes.length === 0 && selectedCampaignStatus === 'completed'" class="text-center py-12 text-muted-foreground">
                   <Image class="w-16 h-16 mx-auto mb-4 text-gray-300" />
-                  <p>Hero images will appear here once generation is complete</p>
+                  <p>No hero images were generated</p>
                   <p class="text-sm mt-2">Status: {{ getStatusLabel(selectedCampaignStatus) }}</p>
+                </div>
+
+                <!-- Heroes Grid (show both generated and loading placeholders) -->
+                <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <!-- Generated heroes -->
+                  <div 
+                    v-for="hero in heroes" 
+                    :key="hero.filename"
+                    class="border rounded-lg overflow-hidden hover:shadow-lg transition-shadow"
+                  >
+                    <img 
+                      :src="`${API_URL}${hero.url}`" 
+                      :alt="`${hero.product} - ${hero.market}`"
+                      class="w-full h-48 object-cover"
+                    />
+                    <div class="p-3">
+                      <p class="font-medium text-sm">{{ hero.product }}</p>
+                      <p class="text-xs text-muted-foreground">{{ hero.market }}</p>
+                    </div>
+                  </div>
+                  
+                  <!-- Skeletons for remaining heroes being generated -->
+                  <div 
+                    v-for="i in remainingHeroesCount" 
+                    :key="`skeleton-${i}`"
+                    class="space-y-2"
+                  >
+                    <Skeleton class="h-48 w-full rounded-lg" />
+                    <Skeleton class="h-4 w-3/4" />
+                    <Skeleton class="h-4 w-1/2" />
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -386,8 +427,9 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useSSE } from '../composables/useSSE'
 import { 
   FolderOpen, 
   FileText, 
@@ -405,6 +447,7 @@ import Card from '../components/ui/Card.vue'
 import CardHeader from '../components/ui/CardHeader.vue'
 import CardTitle from '../components/ui/CardTitle.vue'
 import CardContent from '../components/ui/CardContent.vue'
+import Skeleton from '../components/ui/Skeleton.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -415,6 +458,8 @@ const selectedCampaignId = ref(null)
 const selectedCampaign = ref(null)
 const loadingDetails = ref(false)
 const activeTab = ref('brief')
+const heroes = ref([])
+const loadingHeroes = ref(false)
 
 const API_URL = 'http://localhost:8000'
 
@@ -432,7 +477,25 @@ const selectedCampaignStatus = computed(() => {
   return campaign?.status || 'unknown'
 })
 
-// Fetch campaigns list
+// Calculate expected number of heroes (products × markets)
+const expectedHeroesCount = computed(() => {
+  if (!selectedCampaign.value) return 0
+  return selectedCampaign.value.products.length * selectedCampaign.value.target_markets.length
+})
+
+// Calculate remaining heroes to be generated
+const remainingHeroesCount = computed(() => {
+  const remaining = expectedHeroesCount.value - heroes.value.length
+  return remaining > 0 ? remaining : 0
+})
+
+// Should show skeletons (when processing/pending and no heroes yet)
+const shouldShowSkeletons = computed(() => {
+  const isProcessing = selectedCampaignStatus.value === 'processing' || selectedCampaignStatus.value === 'pending'
+  return isProcessing && heroes.value.length === 0
+})
+
+// Fetch campaigns list (initial load only)
 const fetchCampaigns = async () => {
   try {
     loading.value = true
@@ -445,6 +508,16 @@ const fetchCampaigns = async () => {
   }
 }
 
+// SSE for campaigns list updates
+const campaignsSSE = useSSE(
+  `${API_URL}/api/campaigns/stream`,
+  (data, eventType) => {
+    if (eventType === 'campaigns') {
+      campaigns.value = data
+    }
+  }
+)
+
 // Get icon component
 const getIconComponent = (iconName) => {
   const icons = {
@@ -456,12 +529,71 @@ const getIconComponent = (iconName) => {
   return icons[iconName] || FileText
 }
 
+// Fetch heroes for selected campaign (initial load)
+const fetchHeroes = async () => {
+  if (!selectedCampaignId.value) return
+  
+  try {
+    loadingHeroes.value = true
+    const response = await fetch(`${API_URL}/api/campaign/${selectedCampaignId.value}/heroes`)
+    const data = await response.json()
+    heroes.value = data.heroes || []
+  } catch (error) {
+    console.error('Error fetching heroes:', error)
+    heroes.value = []
+  } finally {
+    loadingHeroes.value = false
+  }
+}
+
+// SSE for campaign updates (status + heroes)
+let campaignSSE = null
+
+const startCampaignSSE = () => {
+  stopCampaignSSE()
+  
+  if (!selectedCampaignId.value) return
+  
+  campaignSSE = useSSE(
+    `${API_URL}/api/campaign/${selectedCampaignId.value}/stream`,
+    async (data, eventType) => {
+      if (eventType === 'update') {
+        // Update campaign status in the list
+        const campaignIndex = campaigns.value.findIndex(c => c.id === selectedCampaignId.value)
+        if (campaignIndex !== -1) {
+          campaigns.value[campaignIndex].status = data.status
+          campaigns.value[campaignIndex].progress = data.progress
+          campaigns.value[campaignIndex].completed_creatives = data.completed_creatives
+        }
+        
+        // Fetch heroes if count changed (added OR removed)
+        if (data.heroes_count !== heroes.value.length) {
+          await fetchHeroes()
+        }
+      } else if (eventType === 'complete') {
+        // Final fetch when complete
+        await fetchHeroes()
+      }
+    }
+  )
+  
+  campaignSSE.connect()
+}
+
+const stopCampaignSSE = () => {
+  if (campaignSSE) {
+    campaignSSE.disconnect()
+    campaignSSE = null
+  }
+}
+
 // Fetch campaign details
 const selectCampaign = async (campaignId) => {
   try {
     selectedCampaignId.value = campaignId
     loadingDetails.value = true
     activeTab.value = 'brief' // Reset to brief tab when selecting a campaign
+    heroes.value = [] // Reset heroes
     
     // Update URL with campaign ID
     router.push({ path: '/campaigns', query: { id: campaignId } })
@@ -566,6 +698,14 @@ const deleteCampaignFromList = async (campaignId, campaignName) => {
 onMounted(async () => {
   await fetchCampaigns()
   
+  // Start SSE for campaigns list updates (only if there are active jobs)
+  const hasActiveJobs = campaigns.value.some(c => 
+    c.status === 'processing' || c.status === 'pending'
+  )
+  if (hasActiveJobs) {
+    campaignsSSE.connect()
+  }
+  
   // Check if there's a campaign ID in the URL query
   const campaignId = route.query.id
   if (campaignId && campaigns.value.some(c => c.id === campaignId)) {
@@ -578,6 +718,27 @@ watch(() => route.query.id, (newId) => {
   if (newId && campaigns.value.some(c => c.id === newId)) {
     selectCampaign(newId)
   }
+})
+
+// Watch for tab changes to start/stop SSE
+watch(activeTab, (newTab, oldTab) => {
+  if (newTab === 'heroes' && selectedCampaignId.value) {
+    fetchHeroes()
+    
+    // Start SSE if campaign is processing
+    const campaign = campaigns.value.find(c => c.id === selectedCampaignId.value)
+    if (campaign && (campaign.status === 'processing' || campaign.status === 'pending')) {
+      startCampaignSSE()
+    }
+  } else if (oldTab === 'heroes') {
+    stopCampaignSSE()
+  }
+})
+
+// Cleanup on unmount
+onUnmounted(() => {
+  stopCampaignSSE()
+  campaignsSSE.disconnect()
 })
 </script>
 
