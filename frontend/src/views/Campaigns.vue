@@ -386,7 +386,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { 
   FolderOpen, 
   FileText, 
@@ -404,6 +405,9 @@ import Card from '../components/ui/Card.vue'
 import CardHeader from '../components/ui/CardHeader.vue'
 import CardTitle from '../components/ui/CardTitle.vue'
 import CardContent from '../components/ui/CardContent.vue'
+
+const route = useRoute()
+const router = useRouter()
 
 const campaigns = ref([])
 const loading = ref(true)
@@ -458,6 +462,9 @@ const selectCampaign = async (campaignId) => {
     selectedCampaignId.value = campaignId
     loadingDetails.value = true
     activeTab.value = 'brief' // Reset to brief tab when selecting a campaign
+    
+    // Update URL with campaign ID
+    router.push({ path: '/campaigns', query: { id: campaignId } })
     
     // Fetch job details which includes campaign data
     const response = await fetch(`${API_URL}/api/campaign/${campaignId}`)
@@ -556,8 +563,21 @@ const deleteCampaignFromList = async (campaignId, campaignName) => {
   }
 }
 
-onMounted(() => {
-  fetchCampaigns()
+onMounted(async () => {
+  await fetchCampaigns()
+  
+  // Check if there's a campaign ID in the URL query
+  const campaignId = route.query.id
+  if (campaignId && campaigns.value.some(c => c.id === campaignId)) {
+    selectCampaign(campaignId)
+  }
+})
+
+// Watch for changes in URL query
+watch(() => route.query.id, (newId) => {
+  if (newId && campaigns.value.some(c => c.id === newId)) {
+    selectCampaign(newId)
+  }
 })
 </script>
 
