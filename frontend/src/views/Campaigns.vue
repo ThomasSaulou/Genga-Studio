@@ -39,9 +39,22 @@
             @click="selectCampaign(campaign.id)"
             class="w-full text-left p-3 pr-10"
           >
-            <div class="font-medium text-sm truncate">{{ campaign.campaign_name }}</div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="font-medium text-sm truncate">{{ campaign.campaign_name }}</span>
+              <span 
+                :class="[
+                  'text-xs px-2 py-0.5 rounded-full font-medium flex-shrink-0',
+                  getStatusClass(campaign.status)
+                ]"
+              >
+                {{ getStatusLabel(campaign.status) }}
+              </span>
+            </div>
             <div class="text-xs text-muted-foreground mt-1">
               {{ campaign.products_count }} products · {{ campaign.markets_count }} markets
+            </div>
+            <div v-if="campaign.status === 'processing'" class="text-xs text-muted-foreground mt-1">
+              Progress: {{ campaign.progress }}% ({{ campaign.completed_creatives }}/{{ campaign.total_creatives }})
             </div>
             <div class="text-xs text-muted-foreground mt-1">
               {{ formatDate(campaign.created_at) }}
@@ -78,12 +91,22 @@
       </div>
 
       <!-- Campaign Details -->
-      <div v-else-if="selectedCampaign" class="max-w-4xl">
+      <div v-else-if="selectedCampaign" class="max-w-6xl">
         <div class="mb-6 flex items-start justify-between">
           <div>
-            <h2 class="text-2xl font-bold text-gray-900 mb-2">
-              {{ selectedCampaign.campaign_name }}
-            </h2>
+            <div class="flex items-center gap-3 mb-2">
+              <h2 class="text-2xl font-bold text-gray-900">
+                {{ selectedCampaign.campaign_name }}
+              </h2>
+              <span 
+                :class="[
+                  'text-sm px-3 py-1 rounded-full font-medium',
+                  getStatusClass(selectedCampaignStatus)
+                ]"
+              >
+                {{ getStatusLabel(selectedCampaignStatus) }}
+              </span>
+            </div>
             <p class="text-sm text-muted-foreground">
               Created {{ formatDate(selectedCampaign.created_at) }}
             </p>
@@ -96,9 +119,38 @@
           </button>
         </div>
 
-        <div class="space-y-6">
-          <!-- Products -->
-          <Card>
+        <!-- Tabs -->
+        <div class="border-b mb-6">
+          <div class="flex gap-1">
+            <button
+              v-for="tab in tabs"
+              :key="tab.id"
+              @click="activeTab = tab.id"
+              :class="[
+                'px-4 py-3 font-medium text-sm transition-colors relative',
+                activeTab === tab.id
+                  ? 'text-primary'
+                  : 'text-gray-600 hover:text-gray-900'
+              ]"
+            >
+              <div class="flex items-center gap-2">
+                <component :is="getIconComponent(tab.icon)" class="w-4 h-4" />
+                {{ tab.label }}
+              </div>
+              <div 
+                v-if="activeTab === tab.id"
+                class="absolute bottom-0 left-0 right-0 h-0.5 bg-primary"
+              ></div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab Content -->
+        <div>
+          <!-- Brief Tab -->
+          <div v-if="activeTab === 'brief'" class="space-y-6">
+            <!-- Products -->
+            <Card>
             <CardHeader>
               <div class="flex items-center gap-2">
                 <ShoppingBag class="w-5 h-5 text-primary" />
@@ -256,6 +308,77 @@
               <pre class="text-sm text-gray-700 whitespace-pre-wrap font-sans">{{ selectedCampaign.additional_information }}</pre>
             </CardContent>
           </Card>
+          </div>
+
+          <!-- Heroes Tab -->
+          <div v-if="activeTab === 'heroes'" class="space-y-6">
+            <Card>
+              <CardHeader>
+                <div class="flex items-center gap-2">
+                  <Image class="w-5 h-5 text-primary" />
+                  <CardTitle>Hero Images</CardTitle>
+                </div>
+                <p class="text-sm text-muted-foreground mt-1">
+                  Generated hero images for each product and market combination
+                </p>
+              </CardHeader>
+              <CardContent>
+                <div class="text-center py-12 text-muted-foreground">
+                  <Image class="w-16 h-16 mx-auto mb-4 text-gray-300" />
+                  <p>Hero images will appear here once generation is complete</p>
+                  <p class="text-sm mt-2">Status: {{ getStatusLabel(selectedCampaignStatus) }}</p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <!-- Resized Tab -->
+          <div v-if="activeTab === 'resized'" class="space-y-6">
+            <Card>
+              <CardHeader>
+                <div class="flex items-center gap-2">
+                  <Maximize class="w-5 h-5 text-primary" />
+                  <CardTitle>Resized Images</CardTitle>
+                </div>
+                <p class="text-sm text-muted-foreground mt-1">
+                  Hero images resized to different aspect ratios
+                </p>
+              </CardHeader>
+              <CardContent>
+                <div class="text-center py-12 text-muted-foreground">
+                  <Maximize class="w-16 h-16 mx-auto mb-4 text-gray-300" />
+                  <p>Resized variations will appear here</p>
+                  <p class="text-sm mt-2">
+                    Target ratios: {{ selectedCampaign.aspect_ratios.join(', ') }}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <!-- Localized Tab -->
+          <div v-if="activeTab === 'localized'" class="space-y-6">
+            <Card>
+              <CardHeader>
+                <div class="flex items-center gap-2">
+                  <Globe class="w-5 h-5 text-primary" />
+                  <CardTitle>Localized Images</CardTitle>
+                </div>
+                <p class="text-sm text-muted-foreground mt-1">
+                  Resized images with localized text and messaging
+                </p>
+              </CardHeader>
+              <CardContent>
+                <div class="text-center py-12 text-muted-foreground">
+                  <Globe class="w-16 h-16 mx-auto mb-4 text-gray-300" />
+                  <p>Localized creatives will appear here</p>
+                  <p class="text-sm mt-2">
+                    Target markets: {{ selectedCampaign.target_markets.map(m => m.region).join(', ') }}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         </div>
       </div>
     </div>
@@ -263,7 +386,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { 
   FolderOpen, 
   FileText, 
@@ -274,7 +397,8 @@ import {
   Palette, 
   Maximize,
   Package,
-  Trash2
+  Trash2,
+  Image
 } from 'lucide-vue-next'
 import Card from '../components/ui/Card.vue'
 import CardHeader from '../components/ui/CardHeader.vue'
@@ -286,8 +410,23 @@ const loading = ref(true)
 const selectedCampaignId = ref(null)
 const selectedCampaign = ref(null)
 const loadingDetails = ref(false)
+const activeTab = ref('brief')
 
 const API_URL = 'http://localhost:8000'
+
+const tabs = [
+  { id: 'brief', label: 'Brief', icon: 'FileText' },
+  { id: 'heroes', label: 'Heroes', icon: 'Image' },
+  { id: 'resized', label: 'Resized', icon: 'Maximize' },
+  { id: 'localized', label: 'Localized', icon: 'Globe' }
+]
+
+// Get status of selected campaign
+const selectedCampaignStatus = computed(() => {
+  if (!selectedCampaignId.value) return 'unknown'
+  const campaign = campaigns.value.find(c => c.id === selectedCampaignId.value)
+  return campaign?.status || 'unknown'
+})
 
 // Fetch campaigns list
 const fetchCampaigns = async () => {
@@ -302,11 +441,23 @@ const fetchCampaigns = async () => {
   }
 }
 
+// Get icon component
+const getIconComponent = (iconName) => {
+  const icons = {
+    'FileText': FileText,
+    'Image': Image,
+    'Maximize': Maximize,
+    'Globe': Globe
+  }
+  return icons[iconName] || FileText
+}
+
 // Fetch campaign details
 const selectCampaign = async (campaignId) => {
   try {
     selectedCampaignId.value = campaignId
     loadingDetails.value = true
+    activeTab.value = 'brief' // Reset to brief tab when selecting a campaign
     
     // Fetch job details which includes campaign data
     const response = await fetch(`${API_URL}/api/campaign/${campaignId}`)
@@ -338,6 +489,30 @@ const formatDate = (dateString) => {
     hour: '2-digit',
     minute: '2-digit'
   })
+}
+
+// Get status label
+const getStatusLabel = (status) => {
+  const labels = {
+    'pending': 'Pending',
+    'processing': 'Processing',
+    'completed': 'Completed',
+    'failed': 'Failed',
+    'unknown': 'Unknown'
+  }
+  return labels[status] || status
+}
+
+// Get status class
+const getStatusClass = (status) => {
+  const classes = {
+    'pending': 'bg-yellow-100 text-yellow-800',
+    'processing': 'bg-blue-100 text-blue-800',
+    'completed': 'bg-green-100 text-green-800',
+    'failed': 'bg-red-100 text-red-800',
+    'unknown': 'bg-gray-100 text-gray-800'
+  }
+  return classes[status] || classes['unknown']
 }
 
 // Delete campaign (from detail view)

@@ -60,18 +60,30 @@ def get_campaign_status(job_id: str):
 
 @app.get("/api/campaigns")
 def list_campaigns():
-    """List all campaigns"""
-    from database import SessionLocal, Campaign
+    """List all campaigns with their job status"""
+    from database import SessionLocal, Campaign, Job
     db = SessionLocal()
     try:
         campaigns = db.query(Campaign).order_by(Campaign.created_at.desc()).all()
-        return [{
-            "id": c.id,
-            "campaign_name": c.campaign_name,
-            "created_at": c.created_at.isoformat(),
-            "products_count": len(c.products),
-            "markets_count": len(c.target_markets)
-        } for c in campaigns]
+        result = []
+        
+        for c in campaigns:
+            # Get associated job
+            job = db.query(Job).filter(Job.campaign_id == c.id).first()
+            
+            result.append({
+                "id": c.id,
+                "campaign_name": c.campaign_name,
+                "created_at": c.created_at.isoformat(),
+                "products_count": len(c.products),
+                "markets_count": len(c.target_markets),
+                "status": job.status.value if job else "unknown",
+                "progress": job.progress if job else 0,
+                "completed_creatives": job.completed_creatives if job else 0,
+                "total_creatives": job.total_creatives if job else 0
+            })
+        
+        return result
     finally:
         db.close()
 
