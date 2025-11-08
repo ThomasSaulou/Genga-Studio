@@ -7,6 +7,7 @@ import json
 
 from models import CampaignData, JobResponse, JobStatus
 from utils.job_manager import create_job, get_job, update_job_progress
+from core.process_campaign import process_campaign
 
 # Initialize FastAPI app
 app = FastAPI(title="Genga Studio API", version="1.0.0")
@@ -40,8 +41,8 @@ async def create_campaign(campaign: CampaignData, background_tasks: BackgroundTa
     # Create campaign and job in database
     job_id = create_job(campaign, total_creatives)
     
-    # Start background task (nous implémenterons cela à l'étape suivante)
-    # background_tasks.add_task(process_campaign, job_id, campaign)
+    # Start background task to process campaign
+    background_tasks.add_task(process_campaign, job_id)
     
     return JobResponse(
         job_id=job_id,

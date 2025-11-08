@@ -1,5 +1,6 @@
 <script setup>
 import { ref, reactive } from 'vue'
+import { useRouter } from 'vue-router'
 import Button from './ui/Button.vue'
 import Input from './ui/Input.vue'
 import Textarea from './ui/Textarea.vue'
@@ -10,6 +11,8 @@ import CardDescription from './ui/CardDescription.vue'
 import CardContent from './ui/CardContent.vue'
 import Label from './ui/Label.vue'
 import { FileText, ShoppingBag, Globe, Users, MessageSquare, Palette, Maximize, Plus, Trash2, Upload, Smartphone } from 'lucide-vue-next'
+
+const router = useRouter()
 
 // Form data
 const formData = reactive({
@@ -126,7 +129,6 @@ const loadExample = async () => {
     formData.additional_information = data.additional_information
     
     // Show success feedback
-    // alert('✅ GreenTea+ example campaign loaded successfully!')
   } catch (error) {
     console.error('Error loading example:', error)
     alert('❌ Failed to load example campaign. Please check the console for details.')
@@ -177,7 +179,9 @@ const generateJson = async () => {
     
     const result = await response.json()
     console.log('✅ Backend response:', result)
-    alert(`✅ Campaign "${outputData.campaign_name}" sent successfully!\nCampaign ID: ${result.campaign_id}`)
+    
+    // Redirect to campaigns page with the new campaign selected
+    router.push(`/campaigns?id=${result.job_id}`)
   } catch (error) {
     console.error('❌ Error sending to backend:', error)
     alert(`⚠️ Error: ${error.message}\n\nMake sure the API is running on http://localhost:8000`)
