@@ -207,6 +207,41 @@ def get_campaign_resized(campaign_id: str):
     
     return {"resized": resized}
 
+@app.get("/api/campaign/{campaign_id}/localized")
+def get_campaign_localized(campaign_id: str):
+    """Get list of generated localized images for a campaign"""
+    localized_dir = STORAGE_DIR / "outputs" / campaign_id / "localized"
+    
+    if not localized_dir.exists():
+        return {"localized": []}
+    
+    localized = []
+    for img_path in localized_dir.glob("*.png"):
+        # Extract product, aspect ratio, and country from filename
+        # Format: {product}_{aspect_ratio}_{country}.png (e.g., "Product_A_1_1_France.png")
+        filename = img_path.stem  # filename without extension
+        parts = filename.rsplit('_', 3)  # Split from the right to get aspect_ratio and country
+        
+        if len(parts) >= 4:
+            product = parts[0]
+            aspect_ratio = f"{parts[1]}:{parts[2]}"
+            country = parts[3]
+        else:
+            # Fallback if format doesn't match
+            product = "Unknown"
+            aspect_ratio = "Unknown"
+            country = "Unknown"
+        
+        localized.append({
+            "filename": img_path.name,
+            "url": f"/storage/outputs/{campaign_id}/localized/{img_path.name}",
+            "product": product,
+            "aspect_ratio": aspect_ratio,
+            "country": country
+        })
+    
+    return {"localized": localized}
+
 @app.get("/api/campaign/{campaign_id}/subtasks")
 def get_campaign_subtasks(campaign_id: str):
     """Get all subtasks for a campaign, grouped by product"""

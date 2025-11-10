@@ -20,85 +20,6 @@ OUTPUTS_DIR = STORAGE_DIR / "outputs"
 BASE_MATERIALS_DIR = "base_materials"  # Subdirectory name for intermediate files
 
 
-async def generate_heroes(job_id: str, campaign: Dict[str, Any]) -> List[Dict[str, str]]:
-    """
-    Generate hero images for each product × market combination
-    
-    Args:
-        job_id: Campaign job ID
-        campaign: Campaign data dictionary
-        
-    Returns:
-        List of generated hero image paths with metadata
-        
-    Process:
-        For each product:
-            For each market:
-                1. Generate hero image using GenAI
-                2. Apply brand guidelines (colors, logo)
-                3. Save to storage/outputs/{campaign_id}/heroes/{product}_{market}.png
-    """
-    print("\n🎨 Starting Hero Generation...")
-    print("=" * 80)
-    
-    # Ensure campaign output directory exists with heroes subdirectory
-    campaign_dir = OUTPUTS_DIR / campaign['id']
-    campaign_heroes_dir = campaign_dir / "heroes"
-    campaign_heroes_dir.mkdir(parents=True, exist_ok=True)
-    
-    heroes = []
-    total_heroes = len(campaign['products'])  # 1 hero per product
-    current = 0
-    
-    # Note: Subtasks are created upfront in process_campaign.py before this function is called
-    
-    # Generate hero for each product (not per market)
-    for product in campaign['products']:
-        product_name = product['name']
-        current += 1
-        
-        print(f"\n[{current}/{total_heroes}] Generating hero:")
-        print(f"  📦 Product: {product_name}")
-        
-        try:
-            
-            # Generate the hero image (generic, not market-specific)
-            hero_path = await generate_single_hero(
-                job_id=job_id,
-                campaign=campaign,
-                product=product,
-                output_dir=campaign_heroes_dir
-            )
-            
-            # Store hero metadata
-            heroes.append({
-                "product": product_name,
-                "path": str(hero_path),
-                "type": "hero"
-            })
-            
-            # Update progress
-            progress = int((current / total_heroes) * 33)  # Heroes = 33% of total
-            update_job_progress(
-                job_id=job_id,
-                progress=progress,
-                current_task=f"Generating hero: {product_name}",
-                completed=current
-            )
-            
-            print(f"  ✅ Saved: {hero_path.name}")
-            
-        except Exception as e:
-            print(f"  ❌ Error generating hero for {product_name}: {str(e)}")
-            # Continue with next product even if this one fails
-            continue
-    
-    print("\n" + "=" * 80)
-    print(f"✅ Generated {len(heroes)} hero images")
-    print("=" * 80 + "\n")
-    
-    return heroes
-
 
 async def generate_single_hero(
     job_id: str,
@@ -140,7 +61,6 @@ async def generate_single_hero(
 class HeroImage(BaseModel):
     product: str
     background: str
-    text_overlay_description: str
     composition: str
 
 
@@ -209,7 +129,6 @@ def prepare_file_paths(output_path: Path) -> Dict[str, Path]:
     return {
         'background': base_materials_dir / "background.png",
         'product': base_materials_dir / "product.png",
-        'with_overlay': base_materials_dir / "final_with_overlay.png",
         'composed': output_path.parent / f"{output_path.stem}_composed.png",
         'final': output_path
     }
@@ -251,8 +170,7 @@ Provide creative direction for a 16:9 ratio hero image with these elements:
 
 1. product: How the product should be oriented (portrait, landscape, tilted, etc.). Must stay identical to the original product image.
 2. background: Description of the ideal background for the image.
-3. text_overlay_description: Layout description for text overlay (position, size, background, color, etc.)
-4. composition: How to compose the background and product together (do not mention text overlay).
+3. composition: How to compose the background and product together (no text should be added to the image).
 
 Each description should be one paragraph, maximum 100 words, and self-explanatory."""
 
@@ -376,49 +294,6 @@ async def compose_images(
     return composed_result
 
 
-async def add_text_overlay(
-    image_generator: ImageGenerator,
-    creative_direction: HeroImage,
-    composed_result: Dict[str, Any],
-    file_paths: Dict[str, Path],
-    campaign_id: str,
-    output_stem: str,
-    subtasks: Dict[str, str]
-):
-    """
-    Add text overlay to the composed image
-    
-    Args:
-        image_generator: Image generation service
-        creative_direction: Creative direction from GPT
-        composed_result: Composed image data
-        file_paths: Dictionary with file paths
-        campaign_id: Campaign ID for result path
-        output_stem: Output file stem for result path
-        subtasks: Subtask mapping for progress tracking
-    """
-    start_subtask(subtasks, "Add Text Overlay")
-    
-    # Generate with overlay using AsyncOpenAI
-    with_overlay_result = await image_generator.generate(
-        prompt=creative_direction.text_overlay_description,
-        images=[composed_result['image_base64']],
-        background="opaque",
-        input_fidelity="high",
-        size="1536x1024"
-    )
-    
-    # Save both copies
-    image_generator.save_image(with_overlay_result['image_base64'], str(file_paths['with_overlay']))
-    image_generator.save_image(with_overlay_result['image_base64'], str(file_paths['final']))
-    
-    complete_subtask(
-        subtasks,
-        "Add Text Overlay",
-        f"/storage/outputs/{campaign_id}/heroes/{output_stem}.png"
-    )
-
-
 async def create_hero_image_with_gpt(
     output_path: Path,
     product: Dict[str, Any],
@@ -432,19 +307,17 @@ async def create_hero_image_with_gpt(
     
     File Structure:
         outputs/{campaign_id}/heroes/:
-            - {product}.png: Final image with text overlay (main output)
-            - {product}_composed.png: Final composed image (background + product)
+            - {product}.png: Final composed image (background + product)
+            - {product}_composed.png: Composed image (same as above)
         
         outputs/{campaign_id}/base_materials/{product}/:
             - background.png: AI-generated background
             - product.png: AI-enhanced product image
-            - final_with_overlay.png: Composed image with text overlay
     
     Process:
         1. Generate creative direction using GPT
         2. Generate and save base assets (product + background)
         3. Compose product with background
-        4. Add text overlay
     """
     # Initialize generators and load product image
     image_generator = ImageGenerator()
@@ -489,14 +362,6 @@ async def create_hero_image_with_gpt(
         subtasks=subtasks
     )
     
-    # Step 4: Add text overlay
-    await add_text_overlay(
-        image_generator=image_generator,
-        creative_direction=creative_direction,
-        composed_result=composed_result,
-        file_paths=file_paths,
-        campaign_id=campaign['id'],
-        output_stem=output_path.stem,
-        subtasks=subtasks
-    )
+    # Save final image (composed image is the final output)
+    image_generator.save_image(composed_result['image_base64'], str(file_paths['final']))
 

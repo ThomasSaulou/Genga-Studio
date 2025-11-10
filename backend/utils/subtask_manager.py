@@ -12,15 +12,17 @@ HERO_SUBTASKS = [
     {"name": "Initial Prompt Creation", "order": 1},
     {"name": "Create Background 16:9", "order": 2},
     {"name": "Generate Product Image", "order": 3},
-    {"name": "Insert Product in Background", "order": 4},
-    {"name": "Add Text Overlay", "order": 5}
+    {"name": "Insert Product in Background", "order": 4}
 ]
 
 # Define subtask for resize flow (one per aspect ratio)
 RESIZE_SUBTASK_TEMPLATE = {"name": "Resize to {aspect_ratio}"}
 
 # Starting order for resize tasks (after hero tasks)
-RESIZE_TASK_START_ORDER = len(HERO_SUBTASKS) + 1  # Starts at 6
+RESIZE_TASK_START_ORDER = len(HERO_SUBTASKS) + 1  # Starts at 5
+
+# Define subtask templates for localization flow
+LOCALIZATION_SUBTASK_TEMPLATE = {"name": "Localize {aspect_ratio} to {country}"}
 
 def create_subtasks_for_product(job_id: str, product_name: str) -> List[int]:
     """
@@ -111,6 +113,81 @@ def create_resize_subtasks_for_product(
     except Exception as e:
         db.rollback()
         print(f"❌ Error creating resize subtasks for {product_name}: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        raise
+    finally:
+        db.close()
+
+
+def create_localization_subtasks_for_product(
+    job_id: str,
+    product_name: str,
+    target_markets: List[Dict[str, Any]],
+    aspect_ratios: List[str]
+) -> List[int]:
+    """
+    Create localization subtasks for a product
+    
+    Creates one subtask per aspect_ratio × country combination
+    
+    Args:
+        job_id: Campaign job ID
+        product_name: Name of the product
+        target_markets: List of target markets with countries
+        aspect_ratios: List of aspect ratios
+        
+    Returns:
+        List of created subtask IDs
+    """
+    # Get all countries from target markets
+    all_countries = []
+    for market in target_markets:
+        all_countries.extend(market.get('countries', []))
+    
+    print(f"🔧 Creating localization subtasks for job_id={job_id}, product={product_name}")
+    print(f"   Countries: {all_countries}")
+    print(f"   Aspect ratios: {aspect_ratios}")
+    
+    db = SessionLocal()
+    subtask_ids = []
+    
+    try:
+        # Calculate starting order (after hero + resize tasks)
+        num_resize_tasks = len(aspect_ratios)
+        localization_start_order = RESIZE_TASK_START_ORDER + num_resize_tasks
+        
+        current_order = localization_start_order
+        
+        # Create localization tasks (one per aspect_ratio × country)
+        for aspect_ratio in aspect_ratios:
+            for country in all_countries:
+                task_name = LOCALIZATION_SUBTASK_TEMPLATE["name"].format(
+                    aspect_ratio=aspect_ratio,
+                    country=country
+                )
+                print(f"  - Creating subtask: {task_name}")
+                
+                subtask = Subtask(
+                    job_id=job_id,
+                    product_name=product_name,
+                    task_name=task_name,
+                    task_order=current_order,
+                    status=SubtaskStatusEnum.PENDING
+                )
+                db.add(subtask)
+                db.flush()
+                subtask_ids.append(subtask.id)
+                print(f"    ✓ Created with ID: {subtask.id}")
+                current_order += 1
+        
+        db.commit()
+        print(f"✅ Created {len(subtask_ids)} localization subtasks for product: {product_name}")
+        return subtask_ids
+        
+    except Exception as e:
+        db.rollback()
+        print(f"❌ Error creating localization subtasks for {product_name}: {str(e)}")
         import traceback
         traceback.print_exc()
         raise
