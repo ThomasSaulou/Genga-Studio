@@ -11,7 +11,7 @@ This module handles the complete campaign generation pipeline:
 import asyncio
 from typing import Dict, Any
 from database import SessionLocal, Campaign, Job
-from core.generate_heroes import generate_heroes
+from utils.subtask_manager import create_subtasks_for_product, create_resize_subtasks_for_product
 
 def process_campaign(job_id: str):
     """
@@ -32,6 +32,7 @@ def process_campaign(job_id: str):
 async def process_campaign_async(job_id: str):
     """
     Async implementation of campaign processing
+    Processes all products in parallel for maximum speed
     """
     db = SessionLocal()
     
@@ -51,24 +52,171 @@ async def process_campaign_async(job_id: str):
         print(f"🎯 Total Creatives: {campaign['total_creatives']}")
         print(f"{'='*80}\n")
         
-        # Step 2 - Generate hero images (1 per product)
-        expected_heroes = len(campaign['products'])
-        heroes = await generate_heroes(job_id, campaign)
-        print(f"✅ Generated {len(heroes)}/{expected_heroes} hero images")
+        # Create ALL subtasks upfront (hero + resize) so they're visible from the start
+        print("\n📋 Creating all subtasks for tracking...")
+        for product in campaign['products']:
+            try:
+                # Create hero generation subtasks
+                hero_subtask_ids = create_subtasks_for_product(job_id, product['name'])
+                print(f"  ✅ Created {len(hero_subtask_ids)} hero subtasks for {product['name']}")
+                
+                # Create resize subtasks
+                resize_subtask_ids = create_resize_subtasks_for_product(
+                    job_id=job_id,
+                    product_name=product['name'],
+                    aspect_ratios=campaign['aspect_ratios']
+                )
+                print(f"  ✅ Created {len(resize_subtask_ids)} resize subtasks for {product['name']}")
+            except Exception as e:
+                print(f"  ⚠️ Error creating subtasks for {product['name']}: {str(e)}")
+        print("✅ All subtasks created!\n")
         
-        # TODO: Step 3 - Resize heroes
-        # resized = await resize_images(job_id, campaign, heroes)
+        # Process all products in parallel (each product goes through hero → resize)
+        print(f"\n🚀 Processing {len(campaign['products'])} products in parallel...")
+        print("=" * 80)
         
-        # TODO: Step 4 - Localize images
-        # localized = await localize_images(job_id, campaign, resized)
+        tasks = []
+        for product_idx, product in enumerate(campaign['products'], 1):
+            task = process_single_product(
+                job_id=job_id,
+                campaign=campaign,
+                product=product,
+                product_idx=product_idx,
+                total_products=len(campaign['products'])
+            )
+            tasks.append(task)
         
-        print(f"\n✅ Campaign processing completed for: {campaign['campaign_name']}\n")
+        # Execute all product flows in parallel
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        
+        # Process results
+        all_heroes = []
+        all_resized = []
+        for idx, result in enumerate(results):
+            if isinstance(result, Exception):
+                product_name = campaign['products'][idx]['name']
+                print(f"  ❌ Error processing product {product_name}: {str(result)}")
+            elif result:
+                heroes, resized = result
+                all_heroes.extend(heroes)
+                all_resized.extend(resized)
+        
+        print("\n" + "=" * 80)
+        print(f"✅ Campaign processing completed for: {campaign['campaign_name']}")
+        print(f"   Generated {len(all_heroes)} hero images")
+        print(f"   Generated {len(all_resized)} resized images")
+        print("=" * 80 + "\n")
+        
+        # TODO: Step 3 - Localize images
+        # localized = await localize_images(job_id, campaign, all_resized)
         
     except Exception as e:
         print(f"❌ Error processing campaign: {str(e)}")
         raise
     finally:
         db.close()
+
+
+async def process_single_product(
+    job_id: str,
+    campaign: Dict[str, Any],
+    product: Dict[str, Any],
+    product_idx: int,
+    total_products: int
+) -> tuple:
+    """
+    Process a single product through the complete flow: hero generation → resizing
+    
+    Args:
+        job_id: Campaign job ID
+        campaign: Campaign data dictionary
+        product: Product data
+        product_idx: Current product index (1-based)
+        total_products: Total number of products
+        
+    Returns:
+        Tuple of (heroes_list, resized_list)
+    """
+    from pathlib import Path
+    from core.generate_heroes import generate_single_hero
+    from core.generate_resized import resize_single_image
+    
+    product_name = product['name']
+    
+    print(f"\n{'─'*80}")
+    print(f"🔄 [{product_idx}/{total_products}] Processing Product: {product_name}")
+    print(f"{'─'*80}")
+    
+    # Setup directories
+    STORAGE_DIR = Path(__file__).resolve().parent.parent / "storage"
+    OUTPUTS_DIR = STORAGE_DIR / "outputs"
+    campaign_dir = OUTPUTS_DIR / campaign['id']
+    campaign_heroes_dir = campaign_dir / "heroes"
+    campaign_resized_dir = campaign_dir / "resized"
+    campaign_heroes_dir.mkdir(parents=True, exist_ok=True)
+    campaign_resized_dir.mkdir(parents=True, exist_ok=True)
+    
+    heroes = []
+    resized = []
+    
+    try:
+        # Step 1: Generate hero image for this product
+        print("  🎨 Step 1/2: Generating hero image...")
+        hero_path = await generate_single_hero(
+            job_id=job_id,
+            campaign=campaign,
+            product=product,
+            output_dir=campaign_heroes_dir
+        )
+        
+        hero_data = {
+            "product": product_name,
+            "path": str(hero_path),
+            "type": "hero"
+        }
+        heroes.append(hero_data)
+        print(f"  ✅ Hero generated: {hero_path.name}")
+        
+        # Step 2: Resize hero to all aspect ratios
+        print(f"  📐 Step 2/2: Resizing to {len(campaign['aspect_ratios'])} aspect ratios...")
+        
+        resize_tasks = []
+        for aspect_ratio in campaign['aspect_ratios']:
+            resize_task = resize_single_image(
+                hero_path=hero_path,
+                aspect_ratio=aspect_ratio,
+                product_name=product_name,
+                output_dir=campaign_resized_dir,
+                campaign_id=campaign['id'],
+                job_id=job_id
+            )
+            resize_tasks.append(resize_task)
+        
+        # Resize all aspect ratios in parallel
+        resize_results = await asyncio.gather(*resize_tasks, return_exceptions=True)
+        
+        # Process resize results
+        for idx, result in enumerate(resize_results):
+            aspect_ratio = campaign['aspect_ratios'][idx]
+            if isinstance(result, Exception):
+                print(f"    ❌ Failed to resize to {aspect_ratio}: {str(result)}")
+            else:
+                resized_path = result
+                resized.append({
+                    "product": product_name,
+                    "aspect_ratio": aspect_ratio,
+                    "path": str(resized_path),
+                    "type": "resized"
+                })
+                print(f"    ✅ Resized to {aspect_ratio}: {resized_path.name}")
+        
+        print(f"  ✅ Product {product_name} completed: 1 hero + {len(resized)} resized images")
+        
+    except Exception as e:
+        print(f"  ❌ Error processing product {product_name}: {str(e)}")
+        raise
+    
+    return (heroes, resized)
 
 
 def load_campaign_data(db, job_id: str) -> Dict[str, Any]:

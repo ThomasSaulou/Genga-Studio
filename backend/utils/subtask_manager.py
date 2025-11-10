@@ -16,6 +16,12 @@ HERO_SUBTASKS = [
     {"name": "Add Text Overlay", "order": 5}
 ]
 
+# Define subtask for resize flow (one per aspect ratio)
+RESIZE_SUBTASK_TEMPLATE = {"name": "Resize to {aspect_ratio}"}
+
+# Starting order for resize tasks (after hero tasks)
+RESIZE_TASK_START_ORDER = len(HERO_SUBTASKS) + 1  # Starts at 6
+
 def create_subtasks_for_product(job_id: str, product_name: str) -> List[int]:
     """
     Create all subtasks for a product's hero generation
@@ -53,6 +59,58 @@ def create_subtasks_for_product(job_id: str, product_name: str) -> List[int]:
     except Exception as e:
         db.rollback()
         print(f"❌ Error creating subtasks for {product_name}: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        raise
+    finally:
+        db.close()
+
+
+def create_resize_subtasks_for_product(
+    job_id: str,
+    product_name: str,
+    aspect_ratios: List[str]
+) -> List[int]:
+    """
+    Create resize subtasks for a product across all aspect ratios
+    
+    Args:
+        job_id: Campaign job ID
+        product_name: Name of the product
+        aspect_ratios: List of aspect ratios to resize to (e.g., ["1:1", "9:16", "4:5"])
+        
+    Returns:
+        List of created subtask IDs
+    """
+    print(f"🔧 Creating resize subtasks for job_id={job_id}, product={product_name}")
+    print(f"   Aspect ratios: {aspect_ratios}")
+    db = SessionLocal()
+    subtask_ids = []
+    
+    try:
+        for order, aspect_ratio in enumerate(aspect_ratios, start=RESIZE_TASK_START_ORDER):
+            task_name = RESIZE_SUBTASK_TEMPLATE["name"].format(aspect_ratio=aspect_ratio)
+            print(f"  - Creating subtask: {task_name}")
+            
+            subtask = Subtask(
+                job_id=job_id,
+                product_name=product_name,
+                task_name=task_name,
+                task_order=order,
+                status=SubtaskStatusEnum.PENDING
+            )
+            db.add(subtask)
+            db.flush()  # Get the ID
+            subtask_ids.append(subtask.id)
+            print(f"    ✓ Created with ID: {subtask.id}")
+        
+        db.commit()
+        print(f"✅ Created {len(subtask_ids)} resize subtasks for product: {product_name}")
+        return subtask_ids
+        
+    except Exception as e:
+        db.rollback()
+        print(f"❌ Error creating resize subtasks for {product_name}: {str(e)}")
         import traceback
         traceback.print_exc()
         raise

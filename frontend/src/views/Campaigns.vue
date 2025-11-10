@@ -507,12 +507,51 @@
                 </p>
               </CardHeader>
               <CardContent>
-                <div class="text-center py-12 text-muted-foreground">
+                <!-- Loading State -->
+                <div v-if="loadingResized" class="flex items-center justify-center py-12">
+                  <div class="flex flex-col items-center gap-3">
+                    <div class="w-12 h-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div>
+                    <p class="text-sm text-muted-foreground">Loading resized images...</p>
+                  </div>
+                </div>
+
+                <!-- Empty State -->
+                <div v-else-if="resized.length === 0" class="text-center py-12 text-muted-foreground">
                   <Maximize class="w-16 h-16 mx-auto mb-4 text-gray-300" />
-                  <p>Resized variations will appear here</p>
+                  <p>No resized images yet</p>
                   <p class="text-sm mt-2">
                     Target ratios: {{ selectedCampaign.aspect_ratios.join(', ') }}
                   </p>
+                </div>
+
+                <!-- Resized Images Grid -->
+                <div v-else>
+                  <!-- Group by product -->
+                  <div 
+                    v-for="product in getUniqueProducts(resized)" 
+                    :key="product"
+                    class="mb-8 last:mb-0"
+                  >
+                    <h3 class="font-semibold text-lg mb-4">{{ product }}</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      <div 
+                        v-for="img in getResizedByProduct(product)" 
+                        :key="img.filename"
+                        class="border rounded-lg overflow-hidden hover:shadow-lg transition-shadow cursor-pointer"
+                        @click="openResizedImageModal(img)"
+                      >
+                        <img 
+                          :src="`${API_URL}${img.url}`" 
+                          :alt="`${img.product} - ${img.aspect_ratio}`"
+                          class="w-full h-48 object-cover"
+                        />
+                        <div class="p-3">
+                          <p class="font-medium text-sm">{{ img.aspect_ratio }}</p>
+                          <p class="text-xs text-muted-foreground">{{ img.filename }}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -620,6 +659,8 @@ const expectedHeroesFromServer = ref(0)
 const selectedImage = ref(null)
 const subtasks = ref({})
 const loadingSubtasks = ref(false)
+const resized = ref([])
+const loadingResized = ref(false)
 
 const API_URL = 'http://localhost:8000'
 
@@ -725,6 +766,23 @@ const fetchHeroes = async () => {
   }
 }
 
+// Fetch resized images for selected campaign (initial load)
+const fetchResized = async () => {
+  if (!selectedCampaignId.value) return
+  
+  try {
+    loadingResized.value = true
+    const response = await fetch(`${API_URL}/api/campaign/${selectedCampaignId.value}/resized`)
+    const data = await response.json()
+    resized.value = data.resized || []
+  } catch (error) {
+    console.error('Error fetching resized images:', error)
+    resized.value = []
+  } finally {
+    loadingResized.value = false
+  }
+}
+
 // Fetch subtasks for selected campaign
 const fetchSubtasks = async () => {
   if (!selectedCampaignId.value) return
@@ -759,6 +817,17 @@ const fetchSubtasks = async () => {
 // Get completed count for tasks
 const getCompletedCount = (tasks) => {
   return tasks.filter(t => t.status === 'completed').length
+}
+
+// Get unique products from resized images
+const getUniqueProducts = (resizedImages) => {
+  const products = new Set(resizedImages.map(img => img.product))
+  return Array.from(products)
+}
+
+// Get resized images for a specific product
+const getResizedByProduct = (productName) => {
+  return resized.value.filter(img => img.product === productName)
 }
 
 // Open task result image
@@ -809,6 +878,16 @@ const startCampaignSSE = () => {
           const newJSON = JSON.stringify(data.subtasks)
           if (currentJSON !== newJSON) {
             subtasks.value = data.subtasks
+            
+            // If we're on the resized tab and there are completed resize tasks, refresh resized images
+            if (activeTab.value === 'resized') {
+              const hasCompletedResize = Object.values(data.subtasks).flat().some(
+                task => task.task_name.startsWith('Resize to') && task.status === 'completed'
+              )
+              if (hasCompletedResize) {
+                await fetchResized()
+              }
+            }
           }
         }
       } else if (eventType === 'complete') {
@@ -819,6 +898,7 @@ const startCampaignSSE = () => {
         
         // Final fetch when complete
         await fetchHeroes()
+        await fetchResized()
         
         // Update final subtasks from SSE
         if (data.subtasks) {
@@ -846,6 +926,7 @@ const selectCampaign = async (campaignId) => {
     activeTab.value = 'tasks' // Reset to tasks tab when selecting a campaign
     heroes.value = [] // Reset heroes
     subtasks.value = {} // Reset subtasks
+    resized.value = [] // Reset resized images
     
     // Update URL with campaign ID
     router.push({ path: '/campaigns', query: { id: campaignId } })
@@ -962,6 +1043,15 @@ const openImageModal = (hero) => {
   document.body.style.overflow = 'hidden'
 }
 
+const openResizedImageModal = (img) => {
+  selectedImage.value = {
+    url: img.url,
+    product: img.product,
+    market: img.aspect_ratio
+  }
+  document.body.style.overflow = 'hidden'
+}
+
 const closeImageModal = () => {
   selectedImage.value = null
   // Restore body scroll
@@ -1005,7 +1095,7 @@ watch(() => route.query.id, (newId) => {
 
 // Watch for tab changes to start/stop SSE
 watch(activeTab, (newTab, oldTab) => {
-  if ((newTab === 'heroes' || newTab === 'tasks') && selectedCampaignId.value) {
+  if ((newTab === 'heroes' || newTab === 'tasks' || newTab === 'resized') && selectedCampaignId.value) {
     if (newTab === 'heroes') {
       fetchHeroes()
     } else if (newTab === 'tasks') {
@@ -1013,6 +1103,8 @@ watch(activeTab, (newTab, oldTab) => {
       if (Object.keys(subtasks.value).length === 0) {
         fetchSubtasks()
       }
+    } else if (newTab === 'resized') {
+      fetchResized()
     }
     
     // Start SSE if campaign is processing
@@ -1020,7 +1112,7 @@ watch(activeTab, (newTab, oldTab) => {
     if (campaign && (campaign.status === 'processing' || campaign.status === 'pending')) {
       startCampaignSSE()
     }
-  } else if (oldTab === 'heroes' || oldTab === 'tasks') {
+  } else if (oldTab === 'heroes' || oldTab === 'tasks' || oldTab === 'resized') {
     stopCampaignSSE()
   }
 })

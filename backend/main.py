@@ -180,6 +180,33 @@ def get_campaign_heroes(campaign_id: str):
     
     return {"heroes": heroes}
 
+@app.get("/api/campaign/{campaign_id}/resized")
+def get_campaign_resized(campaign_id: str):
+    """Get list of generated resized images for a campaign"""
+    resized_dir = STORAGE_DIR / "outputs" / campaign_id / "resized"
+    
+    if not resized_dir.exists():
+        return {"resized": []}
+    
+    resized = []
+    for img_path in resized_dir.glob("*.png"):
+        # Extract product and aspect ratio from filename
+        # Format: {product}_{aspect_ratio}.png (e.g., "Product_A_1_1.png")
+        filename = img_path.stem  # filename without extension
+        parts = filename.rsplit('_', 2)  # Split from the right to get aspect ratio
+        
+        product = parts[0] if len(parts) > 0 else "Unknown"
+        aspect_ratio = f"{parts[1]}:{parts[2]}" if len(parts) == 3 else "Unknown"
+        
+        resized.append({
+            "filename": img_path.name,
+            "url": f"/storage/outputs/{campaign_id}/resized/{img_path.name}",
+            "product": product,
+            "aspect_ratio": aspect_ratio
+        })
+    
+    return {"resized": resized}
+
 @app.get("/api/campaign/{campaign_id}/subtasks")
 def get_campaign_subtasks(campaign_id: str):
     """Get all subtasks for a campaign, grouped by product"""
