@@ -7,7 +7,8 @@ import asyncio
 import json
 from pathlib import Path
 from typing import AsyncGenerator
-
+import base64
+import uuid
 from models import CampaignData, JobResponse, JobStatus
 from utils.job_manager import create_job, get_job
 from core.process_campaign import process_campaign
@@ -15,9 +16,13 @@ from core.process_campaign import process_campaign
 # Initialize FastAPI app
 app = FastAPI(title="Genga Studio API", version="1.0.0")
 
-# Mount static files for generated images
+# Mount static files for all storage (inputs + outputs)
 STORAGE_DIR = Path(__file__).resolve().parent / "storage"
 app.mount("/storage", StaticFiles(directory=str(STORAGE_DIR)), name="storage")
+
+# Ensure storage directories exist
+(STORAGE_DIR / "inputs" / "products").mkdir(parents=True, exist_ok=True)
+(STORAGE_DIR / "outputs").mkdir(parents=True, exist_ok=True)
 
 # Configure CORS
 app.add_middleware(
@@ -45,11 +50,42 @@ async def create_campaign(campaign: CampaignData, background_tasks: BackgroundTa
     # Calculate total creatives to generate
     total_creatives = len(campaign.products) * len(campaign.target_markets) * len(campaign.aspect_ratios)
     
+    # Save product images to storage and replace base64 with file paths
+    for product in campaign.products:
+        if product.image and product.image.startswith('data:image'):
+            # Extract base64 data
+            header, base64_data = product.image.split(',', 1)
+            image_bytes = base64.b64decode(base64_data)
+            
+            # Determine file extension
+            if 'png' in header:
+                ext = 'png'
+            elif 'jpeg' in header or 'jpg' in header:
+                ext = 'jpg'
+            else:
+                ext = 'png'
+            
+            # Create unique filename
+            filename = f"{product.name.replace(' ', '_')}_{uuid.uuid4().hex[:8]}.{ext}"
+            image_path = STORAGE_DIR / "inputs" / "products" / filename
+            image_path.parent.mkdir(parents=True, exist_ok=True)
+            
+            # Save image
+            with open(image_path, 'wb') as f:
+                f.write(image_bytes)
+            
+            # Replace base64 with file path
+            product.image = str(image_path.relative_to(STORAGE_DIR))
+    
     # Create campaign and job in database
     job_id = create_job(campaign, total_creatives)
     
+    print(f"✅ Campaign created with job_id: {job_id} - Starting background processing...")
+    
     # Start background task to process campaign
     background_tasks.add_task(process_campaign, job_id)
+    
+    print(f"✅ Response being sent immediately for job_id: {job_id}")
     
     return JobResponse(
         job_id=job_id,
@@ -123,20 +159,21 @@ def get_campaign_details(campaign_id: str):
 @app.get("/api/campaign/{campaign_id}/heroes")
 def get_campaign_heroes(campaign_id: str):
     """Get list of generated hero images for a campaign"""
-    heroes_dir = STORAGE_DIR / "outputs" / "heroes" / campaign_id
+    heroes_dir = STORAGE_DIR / "outputs" / campaign_id / "heroes"
     
     if not heroes_dir.exists():
         return {"heroes": []}
     
     heroes = []
     for img_path in heroes_dir.glob("*.png"):
+        # Skip intermediate files (composed images and materials)
         # Extract product and market from filename
         filename = img_path.stem  # filename without extension
         parts = filename.split('_', 1)
         
         heroes.append({
             "filename": img_path.name,
-            "url": f"/storage/outputs/heroes/{campaign_id}/{img_path.name}",
+            "url": f"/storage/outputs/{campaign_id}/heroes/{img_path.name}",
             "product": parts[0] if len(parts) > 0 else "Unknown",
             "market": parts[1] if len(parts) > 1 else "Unknown"
         })
@@ -174,7 +211,7 @@ async def stream_campaign_updates(request: Request, campaign_id: str):
                     break
                 
                 # Get actual heroes count from filesystem
-                heroes_dir = STORAGE_DIR / "outputs" / "heroes" / campaign_id
+                heroes_dir = STORAGE_DIR / "outputs" / campaign_id / "heroes"
                 heroes_count = len(list(heroes_dir.glob("*.png"))) if heroes_dir.exists() else 0
                 
                 # Send update

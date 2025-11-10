@@ -14,6 +14,9 @@ import { FileText, ShoppingBag, Globe, Users, MessageSquare, Palette, Maximize, 
 
 const router = useRouter()
 
+// Loading state
+const isSubmitting = ref(false)
+
 // Form data
 const formData = reactive({
   campaign_name: '',
@@ -136,6 +139,11 @@ const loadExample = async () => {
 }
 
 const generateJson = async () => {
+  // Prevent double submission
+  if (isSubmitting.value) return
+  
+  isSubmitting.value = true
+  
   // Build the JSON structure
   const outputData = {
     campaign_name: formData.campaign_name,
@@ -158,7 +166,7 @@ const generateJson = async () => {
   
   // Send to backend
   try {
-    console.log('📤 Sending to backend:', outputData)
+    console.log('📤 Sending campaign to backend...')
     
     const response = await fetch('http://localhost:8000/api/campaign', {
       method: 'POST',
@@ -168,9 +176,6 @@ const generateJson = async () => {
       body: JSON.stringify(outputData)
     })
     
-    console.log('📥 Response status:', response.status)
-    console.log('📥 Response headers:', response.headers)
-    
     if (!response.ok) {
       const errorText = await response.text()
       console.error('❌ Error response:', errorText)
@@ -178,13 +183,14 @@ const generateJson = async () => {
     }
     
     const result = await response.json()
-    console.log('✅ Backend response:', result)
+    console.log('✅ Campaign created:', result.job_id)
     
-    // Redirect to campaigns page with the new campaign selected
-    router.push(`/campaigns?id=${result.job_id}`)
+    // Redirect immediately to campaigns page with the new campaign selected
+    await router.push(`/campaigns?id=${result.job_id}`)
   } catch (error) {
     console.error('❌ Error sending to backend:', error)
     alert(`⚠️ Error: ${error.message}\n\nMake sure the API is running on http://localhost:8000`)
+    isSubmitting.value = false
   }
 }
 
@@ -537,11 +543,12 @@ const clearForm = () => {
 
     <!-- Action Buttons -->
     <div class="flex gap-3 justify-center pt-4">
-      <Button @click="clearForm" variant="outline" size="lg">
+      <Button @click="clearForm" variant="outline" size="lg" :disabled="isSubmitting">
         Clear Form
       </Button>
-      <Button @click="generateJson" size="lg" class="px-8">
-        Generate
+      <Button @click="generateJson" size="lg" class="px-8" :disabled="isSubmitting">
+        <span v-if="isSubmitting">Creating Campaign...</span>
+        <span v-else>Generate</span>
       </Button>
     </div>
   </div>
