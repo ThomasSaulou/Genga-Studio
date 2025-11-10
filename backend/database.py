@@ -12,6 +12,12 @@ class JobStatusEnum(str, enum.Enum):
     COMPLETED = "completed"
     FAILED = "failed"
 
+class SubtaskStatusEnum(str, enum.Enum):
+    PENDING = "pending"
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
 class Campaign(Base):
     """Store complete campaign data"""
     __tablename__ = "campaigns"
@@ -54,6 +60,26 @@ class Job(Base):
     
     # Relationship
     campaign = relationship("Campaign", back_populates="job")
+    subtasks = relationship("Subtask", back_populates="job", cascade="all, delete-orphan")
+
+class Subtask(Base):
+    """Track individual subtasks for hero generation"""
+    __tablename__ = "subtasks"
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    job_id = Column(String, ForeignKey('jobs.job_id'), nullable=False)
+    product_name = Column(String, nullable=False)
+    task_name = Column(String, nullable=False)  # e.g., "Create Background", "Generate Product Image"
+    task_order = Column(Integer, nullable=False)  # Order of execution
+    status = Column(SQLEnum(SubtaskStatusEnum), default=SubtaskStatusEnum.PENDING)
+    result_path = Column(String, nullable=True)  # Path to the generated image
+    error = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+    completed_at = Column(DateTime, nullable=True)
+    
+    # Relationship
+    job = relationship("Job", back_populates="subtasks")
 
 # Create engine (SQLite file in storage folder)
 import os
