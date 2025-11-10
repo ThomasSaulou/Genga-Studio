@@ -166,7 +166,7 @@ Campaign Details:
 - Target Audience: {str(campaign['target_audience'])}
 - Additional Information: {campaign['additional_information']}
 
-Provide creative direction for a 16:9 ratio hero image with these elements:
+Provide creative direction for a 1:1 ratio hero image with these elements:
 
 1. product: How the product should be oriented (portrait, landscape, tilted, etc.). Must stay identical to the original product image.
 2. background: Description of the ideal background for the image.
@@ -209,7 +209,7 @@ async def generate_base_assets(
     Returns:
         Tuple of (product_image_result, background_image_result)
     """
-    start_subtask(subtasks, "Create Background 16:9")
+    start_subtask(subtasks, "Create Background 1:1")
     start_subtask(subtasks, "Generate Product Image")
     
     # Generate assets in parallel using AsyncOpenAI
@@ -219,12 +219,12 @@ async def generate_base_assets(
             images=[product_image],
             background="transparent",
             input_fidelity="high",
-            size="1536x1024"
+            size="1024x1024"
         ),
         image_generator.generate(
             prompt=creative_direction.background,
             background="opaque",
-            size="1536x1024"
+            size="1024x1024"
         ),
     )
     
@@ -235,7 +235,7 @@ async def generate_base_assets(
     # Mark tasks as completed
     complete_subtask(
         subtasks,
-        "Create Background 16:9",
+        "Create Background 1:1",
         f"/storage/outputs/{campaign_id}/base_materials/{output_stem}/background.png"
     )
     complete_subtask(
@@ -281,7 +281,7 @@ async def compose_images(
         images=[product_image_result['image_base64'], background_image_result['image_base64']],
         background="opaque",
         input_fidelity="high",
-        size="1536x1024"
+        size="1024x1024"
     )
     image_generator.save_image(composed_result['image_base64'], str(file_paths['composed']))
     

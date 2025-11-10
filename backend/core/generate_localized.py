@@ -112,8 +112,15 @@ async def generate_single_localized_image(
     # Extract campaign data
     primary_color = campaign['brand_guidelines']['primary_color']
     secondary_color = campaign['brand_guidelines']['secondary_color']
-    logo_url = campaign['brand_guidelines']['logo_placement']
+    logo_path = campaign['brand_guidelines'].get('logo_path')
     campaign_message = campaign['campaign_message']
+    
+    # Convert logo_path to absolute path if it exists
+    logo_url = None
+    if logo_path:
+        from pathlib import Path
+        STORAGE_DIR = Path(__file__).resolve().parent.parent / "storage"
+        logo_url = str(STORAGE_DIR / logo_path)
     
     # Create output filename
     safe_product = product_name.replace(' ', '_').replace('/', '_')

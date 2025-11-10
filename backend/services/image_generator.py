@@ -88,7 +88,7 @@ class ImageGenerator:
         tools = [{
             "type": "image_generation",
             "input_fidelity": input_fidelity,
-            "quality": "medium",
+            "quality": "low",
             "size": size,
             "background": background
         }]

@@ -1,8 +1,14 @@
 {
   "campaign_name": "Fresh Start Morning",
   "products": [
-    "GreenTea+ Original",
-    "GreenTea+ Focus Blend"
+    {
+      "name": "GreenTea+ Original",
+      "image": "product1.png"
+    },
+    {
+      "name": "GreenTea+ Focus Blend",
+      "image": "product2.jpg"
+    }
   ],
   "target_markets": [
     {
@@ -23,9 +29,9 @@
   "brand_guidelines": {
     "primary_color": "#00A86B",
     "secondary_color": "#FFFFFF",
-    "logo_placement": "top-right"
+    "logo_placement": "top-right",
+    "logo": "logo_white.png"
   },
   "aspect_ratios": ["1:1", "9:16", "16:9"],
-  "additional_information": "### 🌍 5. Localization Guidelines\n\nFrench: Emphasize 'naturel' and morning freshness; use soft green tones\n\nJapan: Highlight focus and calm energy; subtle color palette\n\nGermany: Emphasize sustainable sourcing; use bold green accents"
+  "additional_information": "### 🌍 5. Localization Guidelines\nFrench: Emphasize \"naturel\" and morning freshness; use soft green tones\nJapan: Highlight focus and calm energy; subtle color palette\nGermany: Emphasize sustainable sourcing; use bold green accents"
 }
-
