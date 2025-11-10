@@ -566,16 +566,65 @@
                   <CardTitle>Localized Images</CardTitle>
                 </div>
                 <p class="text-sm text-muted-foreground mt-1">
-                  Resized images with localized text and messaging
+                  Resized images with localized text and messaging for each country
                 </p>
               </CardHeader>
               <CardContent>
-                <div class="text-center py-12 text-muted-foreground">
+                <!-- Loading state -->
+                <div v-if="loadingLocalized" class="text-center py-12">
+                  <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                  <p class="mt-4 text-muted-foreground">Loading localized images...</p>
+                </div>
+
+                <!-- Empty state -->
+                <div v-else-if="localized.length === 0" class="text-center py-12 text-muted-foreground">
                   <Globe class="w-16 h-16 mx-auto mb-4 text-gray-300" />
-                  <p>Localized creatives will appear here</p>
+                  <p>No localized images yet</p>
                   <p class="text-sm mt-2">
-                    Target markets: {{ selectedCampaign.target_markets.map(m => m.region).join(', ') }}
+                    Localized images will appear here once generated
                   </p>
+                </div>
+
+                <!-- Localized Images Grid -->
+                <div v-else>
+                  <!-- Group by product -->
+                  <div 
+                    v-for="product in getUniqueProducts(localized)" 
+                    :key="product"
+                    class="mb-8 last:mb-0"
+                  >
+                    <h3 class="font-semibold text-lg mb-4">{{ product }}</h3>
+                    
+                    <!-- Group by country within each product -->
+                    <div 
+                      v-for="country in getUniqueCountries(localized, product)"
+                      :key="`${product}-${country}`"
+                      class="mb-6 last:mb-0"
+                    >
+                      <h4 class="font-medium text-md mb-3 flex items-center gap-2">
+                        <Globe class="w-4 h-4" />
+                        {{ country }}
+                      </h4>
+                      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <div 
+                          v-for="img in getLocalizedByProductAndCountry(product, country)" 
+                          :key="img.filename"
+                          class="border rounded-lg overflow-hidden hover:shadow-lg transition-shadow cursor-pointer"
+                          @click="openLocalizedImageModal(img)"
+                        >
+                          <img 
+                            :src="`${API_URL}${img.url}`" 
+                            :alt="`${img.product} - ${img.aspect_ratio} - ${img.country}`"
+                            class="w-full h-48 object-cover"
+                          />
+                          <div class="p-3">
+                            <p class="font-medium text-sm">{{ img.aspect_ratio }}</p>
+                            <p class="text-xs text-muted-foreground">{{ img.filename }}</p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -661,6 +710,8 @@ const subtasks = ref({})
 const loadingSubtasks = ref(false)
 const resized = ref([])
 const loadingResized = ref(false)
+const localized = ref([])
+const loadingLocalized = ref(false)
 
 const API_URL = 'http://localhost:8000'
 
@@ -783,6 +834,23 @@ const fetchResized = async () => {
   }
 }
 
+// Fetch localized images for selected campaign (initial load)
+const fetchLocalized = async () => {
+  if (!selectedCampaignId.value) return
+  
+  try {
+    loadingLocalized.value = true
+    const response = await fetch(`${API_URL}/api/campaign/${selectedCampaignId.value}/localized`)
+    const data = await response.json()
+    localized.value = data.localized || []
+  } catch (error) {
+    console.error('Error fetching localized images:', error)
+    localized.value = []
+  } finally {
+    loadingLocalized.value = false
+  }
+}
+
 // Fetch subtasks for selected campaign
 const fetchSubtasks = async () => {
   if (!selectedCampaignId.value) return
@@ -828,6 +896,21 @@ const getUniqueProducts = (resizedImages) => {
 // Get resized images for a specific product
 const getResizedByProduct = (productName) => {
   return resized.value.filter(img => img.product === productName)
+}
+
+// Get unique countries from localized images for a specific product
+const getUniqueCountries = (localizedImages, productName) => {
+  const countries = new Set(
+    localizedImages
+      .filter(img => img.product === productName)
+      .map(img => img.country)
+  )
+  return Array.from(countries)
+}
+
+// Get localized images for a specific product and country
+const getLocalizedByProductAndCountry = (productName, country) => {
+  return localized.value.filter(img => img.product === productName && img.country === country)
 }
 
 // Open task result image
@@ -1052,6 +1135,15 @@ const openResizedImageModal = (img) => {
   document.body.style.overflow = 'hidden'
 }
 
+const openLocalizedImageModal = (img) => {
+  selectedImage.value = {
+    url: img.url,
+    product: img.product,
+    market: `${img.country} - ${img.aspect_ratio}`
+  }
+  document.body.style.overflow = 'hidden'
+}
+
 const closeImageModal = () => {
   selectedImage.value = null
   // Restore body scroll
@@ -1095,7 +1187,7 @@ watch(() => route.query.id, (newId) => {
 
 // Watch for tab changes to start/stop SSE
 watch(activeTab, (newTab, oldTab) => {
-  if ((newTab === 'heroes' || newTab === 'tasks' || newTab === 'resized') && selectedCampaignId.value) {
+  if ((newTab === 'heroes' || newTab === 'tasks' || newTab === 'resized' || newTab === 'localized') && selectedCampaignId.value) {
     if (newTab === 'heroes') {
       fetchHeroes()
     } else if (newTab === 'tasks') {
@@ -1105,6 +1197,8 @@ watch(activeTab, (newTab, oldTab) => {
       }
     } else if (newTab === 'resized') {
       fetchResized()
+    } else if (newTab === 'localized') {
+      fetchLocalized()
     }
     
     // Start SSE if campaign is processing

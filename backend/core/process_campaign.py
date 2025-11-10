@@ -11,7 +11,11 @@ This module handles the complete campaign generation pipeline:
 import asyncio
 from typing import Dict, Any
 from database import SessionLocal, Campaign, Job
-from utils.subtask_manager import create_subtasks_for_product, create_resize_subtasks_for_product
+from utils.subtask_manager import (
+    create_subtasks_for_product,
+    create_resize_subtasks_for_product,
+    create_localization_subtasks_for_product
+)
 
 def process_campaign(job_id: str):
     """
@@ -52,7 +56,7 @@ async def process_campaign_async(job_id: str):
         print(f"🎯 Total Creatives: {campaign['total_creatives']}")
         print(f"{'='*80}\n")
         
-        # Create ALL subtasks upfront (hero + resize) so they're visible from the start
+        # Create ALL subtasks upfront (hero + resize + localization) so they're visible from the start
         print("\n📋 Creating all subtasks for tracking...")
         for product in campaign['products']:
             try:
@@ -67,6 +71,15 @@ async def process_campaign_async(job_id: str):
                     aspect_ratios=campaign['aspect_ratios']
                 )
                 print(f"  ✅ Created {len(resize_subtask_ids)} resize subtasks for {product['name']}")
+                
+                # Create localization subtasks
+                localization_subtask_ids = create_localization_subtasks_for_product(
+                    job_id=job_id,
+                    product_name=product['name'],
+                    target_markets=campaign['target_markets'],
+                    aspect_ratios=campaign['aspect_ratios']
+                )
+                print(f"  ✅ Created {len(localization_subtask_ids)} localization subtasks for {product['name']}")
             except Exception as e:
                 print(f"  ⚠️ Error creating subtasks for {product['name']}: {str(e)}")
         print("✅ All subtasks created!\n")
@@ -92,23 +105,23 @@ async def process_campaign_async(job_id: str):
         # Process results
         all_heroes = []
         all_resized = []
+        all_localized = []
         for idx, result in enumerate(results):
             if isinstance(result, Exception):
                 product_name = campaign['products'][idx]['name']
                 print(f"  ❌ Error processing product {product_name}: {str(result)}")
             elif result:
-                heroes, resized = result
+                heroes, resized, localized = result
                 all_heroes.extend(heroes)
                 all_resized.extend(resized)
+                all_localized.extend(localized)
         
         print("\n" + "=" * 80)
         print(f"✅ Campaign processing completed for: {campaign['campaign_name']}")
         print(f"   Generated {len(all_heroes)} hero images")
         print(f"   Generated {len(all_resized)} resized images")
+        print(f"   Generated {len(all_localized)} localized images")
         print("=" * 80 + "\n")
-        
-        # TODO: Step 3 - Localize images
-        # localized = await localize_images(job_id, campaign, all_resized)
         
     except Exception as e:
         print(f"❌ Error processing campaign: {str(e)}")
@@ -125,7 +138,7 @@ async def process_single_product(
     total_products: int
 ) -> tuple:
     """
-    Process a single product through the complete flow: hero generation → resizing
+    Process a single product through the complete flow: hero generation → resizing → localization
     
     Args:
         job_id: Campaign job ID
@@ -135,11 +148,12 @@ async def process_single_product(
         total_products: Total number of products
         
     Returns:
-        Tuple of (heroes_list, resized_list)
+        Tuple of (heroes_list, resized_list, localized_list)
     """
     from pathlib import Path
     from core.generate_heroes import generate_single_hero
     from core.generate_resized import resize_single_image
+    from core.generate_localized import generate_localized_images
     
     product_name = product['name']
     
@@ -158,10 +172,11 @@ async def process_single_product(
     
     heroes = []
     resized = []
+    localized = []
     
     try:
         # Step 1: Generate hero image for this product
-        print("  🎨 Step 1/2: Generating hero image...")
+        print("  🎨 Step 1/3: Generating hero image...")
         hero_path = await generate_single_hero(
             job_id=job_id,
             campaign=campaign,
@@ -178,7 +193,7 @@ async def process_single_product(
         print(f"  ✅ Hero generated: {hero_path.name}")
         
         # Step 2: Resize hero to all aspect ratios
-        print(f"  📐 Step 2/2: Resizing to {len(campaign['aspect_ratios'])} aspect ratios...")
+        print(f"  📐 Step 2/3: Resizing to {len(campaign['aspect_ratios'])} aspect ratios...")
         
         resize_tasks = []
         for aspect_ratio in campaign['aspect_ratios']:
@@ -210,13 +225,21 @@ async def process_single_product(
                 })
                 print(f"    ✅ Resized to {aspect_ratio}: {resized_path.name}")
         
-        print(f"  ✅ Product {product_name} completed: 1 hero + {len(resized)} resized images")
+        # Step 3: Localize resized images for all countries
+        print(f"  🌍 Step 3/3: Localizing for target markets...")
+        localized = await generate_localized_images(
+            job_id=job_id,
+            campaign=campaign,
+            product=product
+        )
+        
+        print(f"  ✅ Product {product_name} completed: 1 hero + {len(resized)} resized + {len(localized)} localized images")
         
     except Exception as e:
         print(f"  ❌ Error processing product {product_name}: {str(e)}")
         raise
     
-    return (heroes, resized)
+    return (heroes, resized, localized)
 
 
 def load_campaign_data(db, job_id: str) -> Dict[str, Any]:
