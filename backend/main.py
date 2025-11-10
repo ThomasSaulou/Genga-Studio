@@ -238,11 +238,27 @@ def get_campaign_resized(campaign_id: str):
 
 @app.get("/api/campaign/{campaign_id}/localized")
 def get_campaign_localized(campaign_id: str):
-    """Get list of generated localized images for a campaign"""
+    """Get list of generated localized images for a campaign with validation results"""
+    from database import SessionLocal, Job
+    
     localized_dir = STORAGE_DIR / "outputs" / campaign_id / "localized"
     
     if not localized_dir.exists():
         return {"localized": []}
+    
+    # Get job outputs to find validation data
+    db = SessionLocal()
+    try:
+        job = db.query(Job).filter(Job.job_id == campaign_id).first()
+        outputs = job.outputs if job and job.outputs else []
+    finally:
+        db.close()
+    
+    # Build validation lookup
+    validation_lookup = {}
+    for output in outputs:
+        if output.get('type') == 'localized' and 'validation' in output:
+            validation_lookup[output['path']] = output['validation']
     
     localized = []
     for img_path in localized_dir.glob("*.png"):
@@ -261,13 +277,23 @@ def get_campaign_localized(campaign_id: str):
             aspect_ratio = "Unknown"
             country = "Unknown"
         
-        localized.append({
+        # Get validation for this image
+        img_path_str = str(img_path)
+        validation = validation_lookup.get(img_path_str, None)
+        
+        img_data = {
             "filename": img_path.name,
             "url": f"/storage/outputs/{campaign_id}/localized/{img_path.name}",
             "product": product,
             "aspect_ratio": aspect_ratio,
             "country": country
-        })
+        }
+        
+        # Add validation if present
+        if validation:
+            img_data["validation"] = validation
+        
+        localized.append(img_data)
     
     return {"localized": localized}
 

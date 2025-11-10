@@ -123,8 +123,16 @@ async def process_campaign_async(job_id: str):
         print(f"   Generated {len(all_localized)} localized images")
         print("=" * 80 + "\n")
         
+        # Save outputs to database (including validation data)
+        from utils.job_manager import complete_job
+        all_outputs = all_heroes + all_resized + all_localized
+        complete_job(job_id, all_outputs)
+        print(f"💾 Saved {len(all_outputs)} outputs to database (including validation data)\n")
+        
     except Exception as e:
         print(f"❌ Error processing campaign: {str(e)}")
+        from utils.job_manager import fail_job
+        fail_job(job_id, str(e))
         raise
     finally:
         db.close()
@@ -226,7 +234,7 @@ async def process_single_product(
                 print(f"    ✅ Resized to {aspect_ratio}: {resized_path.name}")
         
         # Step 3: Localize resized images for all countries
-        print(f"  🌍 Step 3/3: Localizing for target markets...")
+        print("  🌍 Step 3/3: Localizing for target markets...")
         localized = await generate_localized_images(
             job_id=job_id,
             campaign=campaign,

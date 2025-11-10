@@ -156,4 +156,21 @@ class TextGenerator:
         response = await self.client.responses.parse(model="gpt-5", reasoning={"effort": "low"},input=[{"role": "user", "content": prompt}], text_format=schema)
         result = response.output[1].content[0].text
         return schema(**json.loads(result))
+    
+    async def generate_structured_with_image(self, prompt: str, image_base64: str, schema: BaseModel) -> dict:
+        """Generate structured text using GPT-5 with image input (vision)"""
+        content = [
+            {"type": "input_text", "text": prompt},
+            {"type": "input_image", "image_url": f"data:image/png;base64,{image_base64}"}
+        ]
+        
+        response = await self.client.responses.parse(
+            model="gpt-5",
+            reasoning={"effort": "low"},
+            input=[{"role": "user", "content": content}],
+            text_format=schema
+        )
+        
+        result = response.output[1].content[0].text
+        return schema(**json.loads(result))
 
