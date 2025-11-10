@@ -11,7 +11,7 @@ import base64
 import uuid
 from models import CampaignData, JobResponse, JobStatus
 from utils.job_manager import create_job, get_job
-from core.process_campaign import process_campaign
+from core.process_campaign_v2 import process_campaign
 
 # Initialize FastAPI app
 app = FastAPI(title="Genga Studio API", version="1.0.0")

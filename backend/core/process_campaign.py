@@ -16,6 +16,7 @@ from utils.subtask_manager import (
     create_resize_subtasks_for_product,
     create_localization_subtasks_for_product
 )
+from utils.job_manager import update_job_progress, complete_job, fail_job
 
 def process_campaign(job_id: str):
     """
@@ -56,6 +57,9 @@ async def process_campaign_async(job_id: str):
         print(f"🎯 Total Creatives: {campaign['total_creatives']}")
         print(f"{'='*80}\n")
         
+        # Update job status to PROCESSING
+        update_job_progress(job_id, 0, "Creating subtasks...", 0)
+        
         # Create ALL subtasks upfront (hero + resize + localization) so they're visible from the start
         print("\n📋 Creating all subtasks for tracking...")
         for product in campaign['products']:
@@ -84,6 +88,9 @@ async def process_campaign_async(job_id: str):
                 print(f"  ⚠️ Error creating subtasks for {product['name']}: {str(e)}")
         print("✅ All subtasks created!\n")
         
+        # Update job status to PROCESSING with initial progress
+        update_job_progress(job_id, 5, "Starting product generation...", 0)
+        
         # Process all products in parallel (each product goes through hero → resize)
         print(f"\n🚀 Processing {len(campaign['products'])} products in parallel...")
         print("=" * 80)
@@ -106,10 +113,13 @@ async def process_campaign_async(job_id: str):
         all_heroes = []
         all_resized = []
         all_localized = []
+        errors = []
         for idx, result in enumerate(results):
             if isinstance(result, Exception):
                 product_name = campaign['products'][idx]['name']
-                print(f"  ❌ Error processing product {product_name}: {str(result)}")
+                error_msg = f"Error processing product {product_name}: {str(result)}"
+                print(f"  ❌ {error_msg}")
+                errors.append(error_msg)
             elif result:
                 heroes, resized, localized = result
                 all_heroes.extend(heroes)
@@ -123,8 +133,28 @@ async def process_campaign_async(job_id: str):
         print(f"   Generated {len(all_localized)} localized images")
         print("=" * 80 + "\n")
         
+        # Prepare outputs list
+        outputs = []
+        for hero in all_heroes:
+            outputs.append({"type": "hero", "path": hero['path'], "product": hero['product']})
+        for resized_img in all_resized:
+            outputs.append({"type": "resized", "path": resized_img['path'], "product": resized_img['product'], "aspect_ratio": resized_img['aspect_ratio']})
+        for localized_img in all_localized:
+            outputs.append({"type": "localized", "path": localized_img['path'], "product": localized_img['product']})
+        
+        # Mark job as completed
+        if errors:
+            # If there were errors but some products succeeded, still mark as completed with note
+            complete_job(job_id, outputs)
+            print(f"⚠️ Campaign completed with {len(errors)} errors")
+        else:
+            complete_job(job_id, outputs)
+            print("✅ Campaign completed successfully")
+        
     except Exception as e:
-        print(f"❌ Error processing campaign: {str(e)}")
+        error_msg = f"Error processing campaign: {str(e)}"
+        print(f"❌ {error_msg}")
+        fail_job(job_id, error_msg)
         raise
     finally:
         db.close()
