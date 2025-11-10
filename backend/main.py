@@ -180,6 +180,32 @@ def get_campaign_heroes(campaign_id: str):
     
     return {"heroes": heroes}
 
+@app.get("/api/campaign/{campaign_id}/subtasks")
+def get_campaign_subtasks(campaign_id: str):
+    """Get all subtasks for a campaign, grouped by product"""
+    from utils.subtask_manager import get_subtasks_by_job
+    
+    subtasks = get_subtasks_by_job(campaign_id)
+    
+    # Group by product
+    products = {}
+    for subtask in subtasks:
+        product_name = subtask['product_name']
+        if product_name not in products:
+            products[product_name] = []
+        products[product_name].append(subtask)
+    
+    return {"subtasks": products}
+
+@app.get("/api/campaign/{campaign_id}/subtasks/{product_name}")
+def get_product_subtasks(campaign_id: str, product_name: str):
+    """Get subtasks for a specific product"""
+    from utils.subtask_manager import get_subtasks_by_product
+    
+    subtasks = get_subtasks_by_product(campaign_id, product_name)
+    
+    return {"product": product_name, "subtasks": subtasks}
+
 @app.get("/api/campaign/{campaign_id}/stream")
 async def stream_campaign_updates(request: Request, campaign_id: str):
     """
@@ -214,6 +240,18 @@ async def stream_campaign_updates(request: Request, campaign_id: str):
                 heroes_dir = STORAGE_DIR / "outputs" / campaign_id / "heroes"
                 heroes_count = len(list(heroes_dir.glob("*.png"))) if heroes_dir.exists() else 0
                 
+                # Get subtasks
+                from utils.subtask_manager import get_subtasks_by_job
+                subtasks_list = get_subtasks_by_job(campaign_id)
+                
+                # Group subtasks by product
+                subtasks_by_product = {}
+                for subtask in subtasks_list:
+                    product_name = subtask['product_name']
+                    if product_name not in subtasks_by_product:
+                        subtasks_by_product[product_name] = []
+                    subtasks_by_product[product_name].append(subtask)
+                
                 # Send update
                 yield {
                     "event": "update",
@@ -225,19 +263,31 @@ async def stream_campaign_updates(request: Request, campaign_id: str):
                         "total_creatives": job["total_creatives"],
                         "current_task": job.get("current_task"),
                         "heroes_count": heroes_count,
-                        "expected_heroes": expected_heroes
+                        "expected_heroes": expected_heroes,
+                        "subtasks": subtasks_by_product
                     })
                 }
                 
                 # If job is completed or failed, send final update and close
                 if job["status"] in ["completed", "failed"]:
+                    # Get final subtasks state
+                    from utils.subtask_manager import get_subtasks_by_job
+                    final_subtasks_list = get_subtasks_by_job(campaign_id)
+                    final_subtasks_by_product = {}
+                    for subtask in final_subtasks_list:
+                        product_name = subtask['product_name']
+                        if product_name not in final_subtasks_by_product:
+                            final_subtasks_by_product[product_name] = []
+                        final_subtasks_by_product[product_name].append(subtask)
+                    
                     yield {
                         "event": "complete",
                         "data": json.dumps({
                             "status": job["status"],
                             "message": "Job finished",
                             "heroes_count": heroes_count,
-                            "expected_heroes": expected_heroes
+                            "expected_heroes": expected_heroes,
+                            "subtasks": final_subtasks_by_product
                         })
                     }
                     break

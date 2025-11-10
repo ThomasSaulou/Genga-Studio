@@ -1,0 +1,190 @@
+"""
+Subtask Management Utilities
+
+Manages subtasks for hero generation process
+"""
+from datetime import datetime
+from typing import List, Dict, Any
+from database import SessionLocal, Subtask, SubtaskStatusEnum
+
+# Define subtask types for hero generation
+HERO_SUBTASKS = [
+    {"name": "Initial Prompt Creation", "order": 1},
+    {"name": "Create Background 16:9", "order": 2},
+    {"name": "Generate Product Image", "order": 3},
+    {"name": "Insert Product in Background", "order": 4},
+    {"name": "Add Text Overlay", "order": 5}
+]
+
+def create_subtasks_for_product(job_id: str, product_name: str) -> List[int]:
+    """
+    Create all subtasks for a product's hero generation
+    
+    Args:
+        job_id: Campaign job ID
+        product_name: Name of the product
+        
+    Returns:
+        List of created subtask IDs
+    """
+    print(f"🔧 Creating subtasks for job_id={job_id}, product={product_name}")
+    db = SessionLocal()
+    subtask_ids = []
+    
+    try:
+        for subtask_def in HERO_SUBTASKS:
+            print(f"  - Creating subtask: {subtask_def['name']}")
+            subtask = Subtask(
+                job_id=job_id,
+                product_name=product_name,
+                task_name=subtask_def["name"],
+                task_order=subtask_def["order"],
+                status=SubtaskStatusEnum.PENDING
+            )
+            db.add(subtask)
+            db.flush()  # Get the ID
+            subtask_ids.append(subtask.id)
+            print(f"    ✓ Created with ID: {subtask.id}")
+        
+        db.commit()
+        print(f"✅ Created {len(subtask_ids)} subtasks for product: {product_name}")
+        return subtask_ids
+        
+    except Exception as e:
+        db.rollback()
+        print(f"❌ Error creating subtasks for {product_name}: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        raise
+    finally:
+        db.close()
+
+
+def update_subtask_status(
+    subtask_id: int,
+    status: SubtaskStatusEnum,
+    result_path: str = None,
+    error: str = None
+):
+    """
+    Update subtask status
+    
+    Args:
+        subtask_id: Subtask ID
+        status: New status
+        result_path: Path to generated image (if completed)
+        error: Error message (if failed)
+    """
+    db = SessionLocal()
+    
+    try:
+        subtask = db.query(Subtask).filter(Subtask.id == subtask_id).first()
+        
+        if not subtask:
+            print(f"⚠️ Subtask {subtask_id} not found")
+            return
+        
+        subtask.status = status
+        subtask.updated_at = datetime.now()
+        
+        if result_path:
+            subtask.result_path = result_path
+        
+        if error:
+            subtask.error = error
+        
+        if status == SubtaskStatusEnum.COMPLETED or status == SubtaskStatusEnum.FAILED:
+            subtask.completed_at = datetime.now()
+        
+        db.commit()
+        
+        status_emoji = "✅" if status == SubtaskStatusEnum.COMPLETED else "⏳" if status == SubtaskStatusEnum.PROCESSING else "❌"
+        print(f"{status_emoji} Subtask {subtask_id} ({subtask.task_name}): {status.value}")
+        
+    except Exception as e:
+        db.rollback()
+        print(f"❌ Error updating subtask: {str(e)}")
+        raise
+    finally:
+        db.close()
+
+
+def get_subtasks_by_job(job_id: str) -> List[Dict[str, Any]]:
+    """
+    Get all subtasks for a job, grouped by product
+    
+    Args:
+        job_id: Campaign job ID
+        
+    Returns:
+        List of subtasks with their details
+    """
+    db = SessionLocal()
+    
+    try:
+        subtasks = db.query(Subtask).filter(
+            Subtask.job_id == job_id
+        ).order_by(
+            Subtask.product_name,
+            Subtask.task_order
+        ).all()
+        
+        result = []
+        for subtask in subtasks:
+            result.append({
+                "id": subtask.id,
+                "product_name": subtask.product_name,
+                "task_name": subtask.task_name,
+                "task_order": subtask.task_order,
+                "status": subtask.status.value,
+                "result_path": subtask.result_path,
+                "error": subtask.error,
+                "created_at": subtask.created_at.isoformat() if subtask.created_at else None,
+                "updated_at": subtask.updated_at.isoformat() if subtask.updated_at else None,
+                "completed_at": subtask.completed_at.isoformat() if subtask.completed_at else None
+            })
+        
+        return result
+        
+    finally:
+        db.close()
+
+
+def get_subtasks_by_product(job_id: str, product_name: str) -> List[Dict[str, Any]]:
+    """
+    Get all subtasks for a specific product
+    
+    Args:
+        job_id: Campaign job ID
+        product_name: Name of the product
+        
+    Returns:
+        List of subtasks for the product
+    """
+    db = SessionLocal()
+    
+    try:
+        subtasks = db.query(Subtask).filter(
+            Subtask.job_id == job_id,
+            Subtask.product_name == product_name
+        ).order_by(Subtask.task_order).all()
+        
+        result = []
+        for subtask in subtasks:
+            result.append({
+                "id": subtask.id,
+                "task_name": subtask.task_name,
+                "task_order": subtask.task_order,
+                "status": subtask.status.value,
+                "result_path": subtask.result_path,
+                "error": subtask.error,
+                "created_at": subtask.created_at.isoformat() if subtask.created_at else None,
+                "updated_at": subtask.updated_at.isoformat() if subtask.updated_at else None,
+                "completed_at": subtask.completed_at.isoformat() if subtask.completed_at else None
+            })
+        
+        return result
+        
+    finally:
+        db.close()
+

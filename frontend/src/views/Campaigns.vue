@@ -310,6 +310,126 @@
           </Card>
           </div>
 
+          <!-- Tasks Tab -->
+          <div v-if="activeTab === 'tasks'" class="space-y-6">
+            <Card>
+              <CardHeader>
+                <div class="flex items-center gap-2">
+                  <CheckSquare class="w-5 h-5 text-primary" />
+                  <CardTitle>Task Progress</CardTitle>
+                </div>
+                <p class="text-sm text-muted-foreground mt-1">
+                  Track generation progress for each product
+                </p>
+              </CardHeader>
+              <CardContent>
+                <!-- Loading State -->
+                <div v-if="loadingSubtasks" class="flex items-center justify-center py-12">
+                  <div class="flex flex-col items-center gap-3">
+                    <div class="w-12 h-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div>
+                    <p class="text-sm text-muted-foreground">Loading tasks...</p>
+                  </div>
+                </div>
+
+                <!-- Empty State -->
+                <div v-else-if="!subtasks || Object.keys(subtasks).length === 0" class="text-center py-12">
+                  <CheckSquare class="w-16 h-16 mx-auto mb-4 text-gray-300" />
+                  <p class="text-muted-foreground">No tasks yet</p>
+                  <p class="text-sm text-muted-foreground mt-2">Tasks will appear when generation starts</p>
+                </div>
+
+                <!-- Tasks List -->
+                <div v-else class="space-y-6">
+                  <!-- Product Section -->
+                  <div v-for="(tasks, productName) in subtasks" :key="productName" class="border rounded-lg overflow-hidden">
+                    <div class="bg-gray-50 px-4 py-3 border-b">
+                      <div class="flex items-center justify-between">
+                        <h3 class="font-semibold text-lg">{{ productName }}</h3>
+                        <div class="flex items-center gap-2">
+                          <span class="text-sm font-medium text-green-600">
+                            {{ getCompletedCount(tasks) }}/{{ tasks.length }}
+                          </span>
+                          <span class="text-sm text-muted-foreground">completed</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Task List -->
+                    <div class="divide-y">
+                      <div 
+                        v-for="task in tasks" 
+                        :key="task.id" 
+                        class="p-4 hover:bg-gray-50 transition-colors"
+                        :class="{ 'cursor-pointer': task.result_path }"
+                        @click="task.result_path ? openTaskImageModal(task) : null"
+                      >
+                        <div class="flex items-center justify-between">
+                          <div class="flex items-center gap-3 flex-1">
+                            <!-- Status Icon -->
+                            <div class="flex-shrink-0">
+                              <div 
+                                v-if="task.status === 'completed'"
+                                class="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center"
+                              >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-green-600">
+                                  <polyline points="20 6 9 17 4 12"></polyline>
+                                </svg>
+                              </div>
+                              <div 
+                                v-else-if="task.status === 'processing'"
+                                class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center"
+                              >
+                                <div class="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                              </div>
+                              <div 
+                                v-else-if="task.status === 'failed'"
+                                class="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center"
+                              >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-red-600">
+                                  <circle cx="12" cy="12" r="10"></circle>
+                                  <line x1="15" y1="9" x2="9" y2="15"></line>
+                                  <line x1="9" y1="9" x2="15" y2="15"></line>
+                                </svg>
+                              </div>
+                              <div 
+                                v-else
+                                class="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center"
+                              >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-400">
+                                  <circle cx="12" cy="12" r="10"></circle>
+                                </svg>
+                              </div>
+                            </div>
+
+                            <!-- Task Info -->
+                            <div class="flex-1">
+                              <p class="font-medium text-gray-900">{{ task.task_name }}</p>
+                              <p v-if="task.error" class="text-sm text-red-600 mt-1">{{ task.error }}</p>
+                              <p v-if="task.result_path" class="text-sm text-blue-600 mt-1">Click to view result →</p>
+                            </div>
+                          </div>
+
+                          <!-- Status Badge -->
+                          <span 
+                            :class="[
+                              'px-3 py-1 rounded-full text-xs font-medium flex-shrink-0',
+                              task.status === 'completed' ? 'bg-green-100 text-green-800' :
+                              task.status === 'processing' ? 'bg-blue-100 text-blue-800' :
+                              task.status === 'failed' ? 'bg-red-100 text-red-800' :
+                              'bg-gray-100 text-gray-800'
+                            ]"
+                          >
+                            {{ task.status }}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
           <!-- Heroes Tab -->
           <div v-if="activeTab === 'heroes'" class="space-y-6">
             <Card>
@@ -476,7 +596,8 @@ import {
   Maximize,
   Package,
   Trash2,
-  Image
+  Image,
+  CheckSquare
 } from 'lucide-vue-next'
 import Card from '../components/ui/Card.vue'
 import CardHeader from '../components/ui/CardHeader.vue'
@@ -492,16 +613,19 @@ const loading = ref(true)
 const selectedCampaignId = ref(null)
 const selectedCampaign = ref(null)
 const loadingDetails = ref(false)
-const activeTab = ref('brief')
+const activeTab = ref('tasks')
 const heroes = ref([])
 const loadingHeroes = ref(false)
 const expectedHeroesFromServer = ref(0)
 const selectedImage = ref(null)
+const subtasks = ref({})
+const loadingSubtasks = ref(false)
 
 const API_URL = 'http://localhost:8000'
 
 const tabs = [
   { id: 'brief', label: 'Brief', icon: 'FileText' },
+  { id: 'tasks', label: 'Tasks', icon: 'CheckSquare' },
   { id: 'heroes', label: 'Heroes', icon: 'Image' },
   { id: 'resized', label: 'Resized', icon: 'Maximize' },
   { id: 'localized', label: 'Localized', icon: 'Globe' }
@@ -563,6 +687,7 @@ const campaignsSSE = useSSE(
 const getIconComponent = (iconName) => {
   const icons = {
     'FileText': FileText,
+    'CheckSquare': CheckSquare,
     'Image': Image,
     'Maximize': Maximize,
     'Globe': Globe
@@ -600,6 +725,54 @@ const fetchHeroes = async () => {
   }
 }
 
+// Fetch subtasks for selected campaign
+const fetchSubtasks = async () => {
+  if (!selectedCampaignId.value) return
+  
+  try {
+    // Only show loading on first load
+    if (Object.keys(subtasks.value).length === 0) {
+      loadingSubtasks.value = true
+    }
+    
+    const response = await fetch(`${API_URL}/api/campaign/${selectedCampaignId.value}/subtasks`)
+    const data = await response.json()
+    
+    // Only update if data has actually changed (to prevent scroll reset)
+    const newSubtasks = data.subtasks || {}
+    const currentJSON = JSON.stringify(subtasks.value)
+    const newJSON = JSON.stringify(newSubtasks)
+    
+    if (currentJSON !== newJSON) {
+      subtasks.value = newSubtasks
+    }
+  } catch (error) {
+    console.error('Error fetching subtasks:', error)
+    if (Object.keys(subtasks.value).length === 0) {
+      subtasks.value = {}
+    }
+  } finally {
+    loadingSubtasks.value = false
+  }
+}
+
+// Get completed count for tasks
+const getCompletedCount = (tasks) => {
+  return tasks.filter(t => t.status === 'completed').length
+}
+
+// Open task result image
+const openTaskImageModal = (task) => {
+  if (task.result_path) {
+    selectedImage.value = {
+      url: task.result_path,
+      product: task.task_name,
+      market: ''
+    }
+    document.body.style.overflow = 'hidden'
+  }
+}
+
 // SSE for campaign updates (status + heroes)
 let campaignSSE = null
 
@@ -629,6 +802,15 @@ const startCampaignSSE = () => {
         if (data.heroes_count !== heroes.value.length) {
           await fetchHeroes()
         }
+        
+        // Update subtasks from SSE (no API call needed!)
+        if (data.subtasks) {
+          const currentJSON = JSON.stringify(subtasks.value)
+          const newJSON = JSON.stringify(data.subtasks)
+          if (currentJSON !== newJSON) {
+            subtasks.value = data.subtasks
+          }
+        }
       } else if (eventType === 'complete') {
         // Update expected heroes count
         if (data.expected_heroes) {
@@ -637,6 +819,11 @@ const startCampaignSSE = () => {
         
         // Final fetch when complete
         await fetchHeroes()
+        
+        // Update final subtasks from SSE
+        if (data.subtasks) {
+          subtasks.value = data.subtasks
+        }
       }
     }
   )
@@ -656,8 +843,9 @@ const selectCampaign = async (campaignId) => {
   try {
     selectedCampaignId.value = campaignId
     loadingDetails.value = true
-    activeTab.value = 'brief' // Reset to brief tab when selecting a campaign
+    activeTab.value = 'tasks' // Reset to tasks tab when selecting a campaign
     heroes.value = [] // Reset heroes
+    subtasks.value = {} // Reset subtasks
     
     // Update URL with campaign ID
     router.push({ path: '/campaigns', query: { id: campaignId } })
@@ -674,6 +862,15 @@ const selectCampaign = async (campaignId) => {
     // Get full campaign details from database
     const fullCampaignResponse = await fetch(`${API_URL}/api/campaign/${campaignId}/details`)
     selectedCampaign.value = await fullCampaignResponse.json()
+    
+    // Fetch initial subtasks
+    await fetchSubtasks()
+    
+    // Start SSE if campaign is processing/pending
+    const campaign = campaigns.value.find(c => c.id === campaignId)
+    if (campaign && (campaign.status === 'processing' || campaign.status === 'pending')) {
+      startCampaignSSE()
+    }
     
   } catch (error) {
     console.error('Error fetching campaign details:', error)
@@ -808,15 +1005,22 @@ watch(() => route.query.id, (newId) => {
 
 // Watch for tab changes to start/stop SSE
 watch(activeTab, (newTab, oldTab) => {
-  if (newTab === 'heroes' && selectedCampaignId.value) {
-    fetchHeroes()
+  if ((newTab === 'heroes' || newTab === 'tasks') && selectedCampaignId.value) {
+    if (newTab === 'heroes') {
+      fetchHeroes()
+    } else if (newTab === 'tasks') {
+      // Only fetch once on initial load, SSE will handle updates
+      if (Object.keys(subtasks.value).length === 0) {
+        fetchSubtasks()
+      }
+    }
     
     // Start SSE if campaign is processing
     const campaign = campaigns.value.find(c => c.id === selectedCampaignId.value)
     if (campaign && (campaign.status === 'processing' || campaign.status === 'pending')) {
       startCampaignSSE()
     }
-  } else if (oldTab === 'heroes') {
+  } else if (oldTab === 'heroes' || oldTab === 'tasks') {
     stopCampaignSSE()
   }
 })
