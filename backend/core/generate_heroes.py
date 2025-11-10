@@ -152,62 +152,109 @@ class HeroImage(BaseModel):
     text_overlay_description: str
     composition: str
 
-async def create_hero_image_with_gpt(
-    output_path: Path,
-    product: Dict[str, Any],
-    campaign: Dict[str, Any],
-    job_id: str = None
-):
+
+def get_subtasks_map(job_id: str, product_name: str) -> Dict[str, str]:
     """
-    Create a hero image with product information using GPT-5
+    Get a mapping of subtask names to their IDs for tracking
     
-    File Structure:
-        outputs/{campaign_id}/heroes/:
-            - {product}.png: Final image with text overlay (main output)
-            - {product}_composed.png: Final composed image (background + product)
+    Args:
+        job_id: Campaign job ID
+        product_name: Product name
         
-        outputs/{campaign_id}/base_materials/{product}/:
-            - background.png: AI-generated background
-            - product.png: AI-enhanced product image
-            - final_with_overlay.png: Composed image with text overlay
+    Returns:
+        Dictionary mapping task names to task IDs
     """
-    # Initialize generators
-    image_generator = ImageGenerator()
-    text_generator = TextGenerator()
-    product_image = load_image_as_base64(product['image'], STORAGE_DIR)
-    product_name = product['name']
-    
-    # Get subtasks for tracking
     subtasks = {}
     if job_id:
         subtask_list = get_subtasks_by_product(job_id, product_name)
         for st in subtask_list:
             subtasks[st['task_name']] = st['id']
+    return subtasks
+
+
+def start_subtask(subtasks: Dict[str, str], task_name: str):
+    """
+    Mark a subtask as processing
     
-    # Extract campaign data
-    campaign_name = campaign['campaign_name']
-    product_name = product['name']
-    campaign_message = campaign['campaign_message']
-    brand_guidelines = campaign['brand_guidelines']
-    target_markets = campaign['target_markets']
-    target_audience = campaign['target_audience']
-    additional_information = campaign['additional_information']
+    Args:
+        subtasks: Subtask mapping
+        task_name: Name of the task to start
+    """
+    if task_name in subtasks:
+        update_subtask_status(subtasks[task_name], SubtaskStatusEnum.PROCESSING)
 
-    # Task 0: Initial Prompt Creation
-    if job_id and "Initial Prompt Creation" in subtasks:
-        update_subtask_status(subtasks["Initial Prompt Creation"], SubtaskStatusEnum.PROCESSING)
 
-    # Generate creative direction using GPT
+def complete_subtask(subtasks: Dict[str, str], task_name: str, result_path: str = None):
+    """
+    Mark a subtask as completed
+    
+    Args:
+        subtasks: Subtask mapping
+        task_name: Name of the task to complete
+        result_path: Optional path to the result file
+    """
+    if task_name in subtasks:
+        update_subtask_status(
+            subtasks[task_name],
+            SubtaskStatusEnum.COMPLETED,
+            result_path=result_path
+        )
+
+
+def prepare_file_paths(output_path: Path) -> Dict[str, Path]:
+    """
+    Prepare and create directory structure for hero image generation
+    
+    Args:
+        output_path: Final output path for the hero image
+        
+    Returns:
+        Dictionary with all required file paths
+    """
+    campaign_dir = output_path.parent.parent  # Go up from heroes/ to campaign_id/
+    base_materials_dir = campaign_dir / BASE_MATERIALS_DIR / output_path.stem
+    base_materials_dir.mkdir(parents=True, exist_ok=True)
+    
+    return {
+        'background': base_materials_dir / "background.png",
+        'product': base_materials_dir / "product.png",
+        'with_overlay': base_materials_dir / "final_with_overlay.png",
+        'composed': output_path.parent / f"{output_path.stem}_composed.png",
+        'final': output_path
+    }
+
+
+def generate_creative_direction(
+    text_generator: TextGenerator,
+    campaign: Dict[str, Any],
+    product: Dict[str, Any],
+    subtasks: Dict[str, str]
+) -> HeroImage:
+    """
+    Generate creative direction for the hero image using GPT
+    
+    Args:
+        text_generator: Text generation service
+        campaign: Campaign data
+        product: Product data
+        subtasks: Subtask mapping for progress tracking
+        
+    Returns:
+        HeroImage with creative direction
+    """
+    start_subtask(subtasks, "Initial Prompt Creation")
+    
+    # Build creative prompt
     creative_prompt = f"""You are an expert creative designer tasked with designing a hero image for a campaign.
     
 Campaign Details:
-- Campaign Name: {campaign_name}
-- Product Name: {product_name}
-- Campaign Message: {campaign_message}
-- Brand Guidelines: {str(brand_guidelines)}
-- Target Markets: {str(target_markets)}
-- Target Audience: {str(target_audience)}
-- Additional Information: {additional_information}
+- Campaign Name: {campaign['campaign_name']}
+- Product Name: {product['name']}
+- Campaign Message: {campaign['campaign_message']}
+- Brand Guidelines: {str(campaign['brand_guidelines'])}
+- Target Markets: {str(campaign['target_markets'])}
+- Target Audience: {str(campaign['target_audience'])}
+- Additional Information: {campaign['additional_information']}
 
 Provide creative direction for a 9:16 ratio hero image with these elements:
 
@@ -220,21 +267,37 @@ Each description should be one paragraph, maximum 100 words, and self-explanator
 
     creative_direction = text_generator.generate_structured(creative_prompt, HeroImage)
     
-    # Mark prompt creation as completed
-    if job_id and "Initial Prompt Creation" in subtasks:
-        update_subtask_status(
-            subtasks["Initial Prompt Creation"],
-            SubtaskStatusEnum.COMPLETED,
-            result_path=None  # No file output for prompt creation
-        )
+    complete_subtask(subtasks, "Initial Prompt Creation")
     
-    # Task 2: Create Background 16:9
-    if job_id and "Create Background 16:9" in subtasks:
-        update_subtask_status(subtasks["Create Background 16:9"], SubtaskStatusEnum.PROCESSING)
+    return creative_direction
+
+
+async def generate_base_assets(
+    image_generator: ImageGenerator,
+    creative_direction: HeroImage,
+    product_image: str,
+    file_paths: Dict[str, Path],
+    campaign_id: str,
+    output_stem: str,
+    subtasks: Dict[str, str]
+) -> tuple[Dict[str, Any], Dict[str, Any]]:
+    """
+    Generate product and background images in parallel, then save them
     
-    # Task 2: Generate Product Image
-    if job_id and "Generate Product Image" in subtasks:
-        update_subtask_status(subtasks["Generate Product Image"], SubtaskStatusEnum.PROCESSING)
+    Args:
+        image_generator: Image generation service
+        creative_direction: Creative direction from GPT
+        product_image: Base64 encoded product image
+        file_paths: Dictionary with file paths
+        campaign_id: Campaign ID for result path
+        output_stem: Output file stem for result path
+        subtasks: Subtask mapping for progress tracking
+        
+    Returns:
+        Tuple of (product_image_result, background_image_result)
+    """
+    start_subtask(subtasks, "Create Background 16:9")
+    start_subtask(subtasks, "Generate Product Image")
     
     # Generate assets in parallel
     product_image_result, background_image_result = await asyncio.gather(
@@ -252,46 +315,56 @@ Each description should be one paragraph, maximum 100 words, and self-explanator
             background="opaque",
             size="1024x1536"
         ),
-       
     )
     
-    # Prepare file paths - materials go in base_materials folder
-    campaign_dir = output_path.parent.parent  # Go up from heroes/ to campaign_id/
-    base_materials_dir = campaign_dir / BASE_MATERIALS_DIR / output_path.stem
-    base_materials_dir.mkdir(parents=True, exist_ok=True)
+    # Save intermediate assets
+    image_generator.save_image(background_image_result['image_base64'], str(file_paths['background']))
+    image_generator.save_image(product_image_result['image_base64'], str(file_paths['product']))
     
-    # Material assets (intermediate files in base_materials)
-    background_path = base_materials_dir / "background.png"
-    product_path = base_materials_dir / "product.png"
-    with_overlay_path = base_materials_dir / "final_with_overlay.png"
+    # Mark tasks as completed
+    complete_subtask(
+        subtasks,
+        "Create Background 16:9",
+        f"/storage/outputs/{campaign_id}/base_materials/{output_stem}/background.png"
+    )
+    complete_subtask(
+        subtasks,
+        "Generate Product Image",
+        f"/storage/outputs/{campaign_id}/base_materials/{output_stem}/product.png"
+    )
     
-    # Final composed image (in heroes directory)
-    composed_path = output_path.parent / f"{output_path.stem}_composed.png"
+    return product_image_result, background_image_result
+
+
+def compose_images(
+    image_generator: ImageGenerator,
+    creative_direction: HeroImage,
+    product_image_result: Dict[str, Any],
+    background_image_result: Dict[str, Any],
+    file_paths: Dict[str, Path],
+    campaign_id: str,
+    output_stem: str,
+    subtasks: Dict[str, str]
+) -> Dict[str, Any]:
+    """
+    Compose product and background into final image
     
-    # Save intermediate assets to materials folder
-    image_generator.save_image(background_image_result['image_base64'], str(background_path))
-    image_generator.save_image(product_image_result['image_base64'], str(product_path))
+    Args:
+        image_generator: Image generation service
+        creative_direction: Creative direction from GPT
+        product_image_result: Generated product image data
+        background_image_result: Generated background image data
+        file_paths: Dictionary with file paths
+        campaign_id: Campaign ID for result path
+        output_stem: Output file stem for result path
+        subtasks: Subtask mapping for progress tracking
+        
+    Returns:
+        Composed image result
+    """
+    start_subtask(subtasks, "Insert Product in Background")
     
-    # Mark background and product tasks as completed
-    if job_id and "Create Background 16:9" in subtasks:
-        update_subtask_status(
-            subtasks["Create Background 16:9"],
-            SubtaskStatusEnum.COMPLETED,
-            result_path=f"/storage/outputs/{campaign['id']}/base_materials/{output_path.stem}/background.png"
-        )
-    
-    if job_id and "Generate Product Image" in subtasks:
-        update_subtask_status(
-            subtasks["Generate Product Image"],
-            SubtaskStatusEnum.COMPLETED,
-            result_path=f"/storage/outputs/{campaign['id']}/base_materials/{output_path.stem}/product.png"
-        )
-    
-    # Task 3: Insert Product in Background
-    if job_id and "Insert Product in Background" in subtasks:
-        update_subtask_status(subtasks["Insert Product in Background"], SubtaskStatusEnum.PROCESSING)
-    
-    # Compose background and product - save to main directory
+    # Compose images
     composed_result = image_generator.generate(
         prompt=creative_direction.composition,
         images=[product_image_result['image_base64'], background_image_result['image_base64']],
@@ -299,20 +372,41 @@ Each description should be one paragraph, maximum 100 words, and self-explanator
         input_fidelity="high",
         size="1024x1536"
     )
-    image_generator.save_image(composed_result['image_base64'], str(composed_path))
+    image_generator.save_image(composed_result['image_base64'], str(file_paths['composed']))
     
-    # Mark composition task as completed
-    if job_id and "Insert Product in Background" in subtasks:
-        update_subtask_status(
-            subtasks["Insert Product in Background"],
-            SubtaskStatusEnum.COMPLETED,
-            result_path=f"/storage/outputs/{campaign['id']}/heroes/{output_path.stem}_composed.png"
-        )
+    complete_subtask(
+        subtasks,
+        "Insert Product in Background",
+        f"/storage/outputs/{campaign_id}/heroes/{output_stem}_composed.png"
+    )
     
-    # Task 4: Add Text Overlay
-    if job_id and "Add Text Overlay" in subtasks:
-        update_subtask_status(subtasks["Add Text Overlay"], SubtaskStatusEnum.PROCESSING)
+    return composed_result
+
+
+def add_text_overlay(
+    image_generator: ImageGenerator,
+    creative_direction: HeroImage,
+    composed_result: Dict[str, Any],
+    file_paths: Dict[str, Path],
+    campaign_id: str,
+    output_stem: str,
+    subtasks: Dict[str, str]
+):
+    """
+    Add text overlay to the composed image
     
+    Args:
+        image_generator: Image generation service
+        creative_direction: Creative direction from GPT
+        composed_result: Composed image data
+        file_paths: Dictionary with file paths
+        campaign_id: Campaign ID for result path
+        output_stem: Output file stem for result path
+        subtasks: Subtask mapping for progress tracking
+    """
+    start_subtask(subtasks, "Add Text Overlay")
+    
+    # Generate with overlay
     with_overlay_result = image_generator.generate(
         prompt=creative_direction.text_overlay_description,
         images=[composed_result['image_base64']],
@@ -320,16 +414,96 @@ Each description should be one paragraph, maximum 100 words, and self-explanator
         input_fidelity="high",
         size="1024x1536"
     )
-    image_generator.save_image(with_overlay_result['image_base64'], str(with_overlay_path))
     
-    # Save the final image with overlay as the main output file
-    image_generator.save_image(with_overlay_result['image_base64'], str(output_path))
+    # Save both copies
+    image_generator.save_image(with_overlay_result['image_base64'], str(file_paths['with_overlay']))
+    image_generator.save_image(with_overlay_result['image_base64'], str(file_paths['final']))
     
-    # Mark text overlay task as completed
-    if job_id and "Add Text Overlay" in subtasks:
-        update_subtask_status(
-            subtasks["Add Text Overlay"],
-            SubtaskStatusEnum.COMPLETED,
-            result_path=f"/storage/outputs/{campaign['id']}/heroes/{output_path.stem}.png"
-        )
+    complete_subtask(
+        subtasks,
+        "Add Text Overlay",
+        f"/storage/outputs/{campaign_id}/heroes/{output_stem}.png"
+    )
+
+
+async def create_hero_image_with_gpt(
+    output_path: Path,
+    product: Dict[str, Any],
+    campaign: Dict[str, Any],
+    job_id: str = None
+):
+    """
+    Create a hero image with product information using GPT-5
+    
+    This is the main orchestration function that coordinates all steps of hero image generation.
+    
+    File Structure:
+        outputs/{campaign_id}/heroes/:
+            - {product}.png: Final image with text overlay (main output)
+            - {product}_composed.png: Final composed image (background + product)
+        
+        outputs/{campaign_id}/base_materials/{product}/:
+            - background.png: AI-generated background
+            - product.png: AI-enhanced product image
+            - final_with_overlay.png: Composed image with text overlay
+    
+    Process:
+        1. Generate creative direction using GPT
+        2. Generate and save base assets (product + background)
+        3. Compose product with background
+        4. Add text overlay
+    """
+    # Initialize generators and load product image
+    image_generator = ImageGenerator()
+    text_generator = TextGenerator()
+    product_image = load_image_as_base64(product['image'], STORAGE_DIR)
+    product_name = product['name']
+    
+    # Get subtasks for tracking
+    subtasks = get_subtasks_map(job_id, product_name)
+    
+    # Prepare file paths
+    file_paths = prepare_file_paths(output_path)
+    
+    # Step 1: Generate creative direction
+    creative_direction = generate_creative_direction(
+        text_generator=text_generator,
+        campaign=campaign,
+        product=product,
+        subtasks=subtasks
+    )
+    
+    # Step 2: Generate and save base assets (product + background)
+    product_image_result, background_image_result = await generate_base_assets(
+        image_generator=image_generator,
+        creative_direction=creative_direction,
+        product_image=product_image,
+        file_paths=file_paths,
+        campaign_id=campaign['id'],
+        output_stem=output_path.stem,
+        subtasks=subtasks
+    )
+    
+    # Step 3: Compose images
+    composed_result = compose_images(
+        image_generator=image_generator,
+        creative_direction=creative_direction,
+        product_image_result=product_image_result,
+        background_image_result=background_image_result,
+        file_paths=file_paths,
+        campaign_id=campaign['id'],
+        output_stem=output_path.stem,
+        subtasks=subtasks
+    )
+    
+    # Step 4: Add text overlay
+    add_text_overlay(
+        image_generator=image_generator,
+        creative_direction=creative_direction,
+        composed_result=composed_result,
+        file_paths=file_paths,
+        campaign_id=campaign['id'],
+        output_stem=output_path.stem,
+        subtasks=subtasks
+    )
 
