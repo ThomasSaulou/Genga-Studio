@@ -16,7 +16,7 @@ class JobStatus(str, Enum):
 
 class Product(BaseModel):
     name: str
-    image: Optional[str] = None  # Base64 or path
+    image: Optional[str] = None  # File path relative to storage/ (e.g. "inputs/products/product.png")
 
 class TargetMarket(BaseModel):
     region: str

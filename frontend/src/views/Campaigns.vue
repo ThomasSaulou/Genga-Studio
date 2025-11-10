@@ -165,7 +165,7 @@
                   class="flex items-center gap-3 p-3 border rounded-lg"
                 >
                   <div v-if="product.image" class="w-16 h-16 rounded overflow-hidden flex-shrink-0">
-                    <img :src="product.image" :alt="product.name" class="w-full h-full object-cover" />
+                    <img :src="getProductImageUrl(product.image)" :alt="product.name" class="w-full h-full object-cover" />
                   </div>
                   <div v-else class="w-16 h-16 rounded bg-gray-100 flex items-center justify-center flex-shrink-0">
                     <Package class="w-6 h-6 text-gray-400" />
@@ -319,7 +319,7 @@
                   <CardTitle>Hero Images</CardTitle>
                 </div>
                 <p class="text-sm text-muted-foreground mt-1">
-                  Generated hero images for each product and market combination
+                  Generated hero images for each product
                 </p>
               </CardHeader>
               <CardContent>
@@ -345,7 +345,8 @@
                   <div 
                     v-for="hero in heroes" 
                     :key="hero.filename"
-                    class="border rounded-lg overflow-hidden hover:shadow-lg transition-shadow"
+                    class="border rounded-lg overflow-hidden hover:shadow-lg transition-shadow cursor-pointer"
+                    @click="openImageModal(hero)"
                   >
                     <img 
                       :src="`${API_URL}${hero.url}`" 
@@ -423,6 +424,40 @@
         </div>
       </div>
     </div>
+
+    <!-- Image Modal -->
+    <div 
+      v-if="selectedImage" 
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+      @click="closeImageModal"
+    >
+      <div class="relative max-w-7xl max-h-[90vh] w-full h-full flex items-center justify-center">
+        <!-- Close button -->
+        <button
+          @click="closeImageModal"
+          class="absolute top-4 right-4 z-10 p-2 bg-white/10 hover:bg-white/20 rounded-full text-white transition-colors"
+          title="Close (ESC)"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+        
+        <!-- Image -->
+        <img 
+          :src="`${API_URL}${selectedImage.url}`" 
+          :alt="`${selectedImage.product} - ${selectedImage.market}`"
+          class="max-w-full max-h-full object-contain"
+          @click.stop
+        />
+        
+        <!-- Image info -->
+        <div class="absolute bottom-4 left-4 bg-black/60 backdrop-blur-sm text-white px-4 py-2 rounded-lg">
+          <p class="font-medium">{{ selectedImage.product }}</p>
+          <p class="text-sm text-gray-300">{{ selectedImage.market }}</p>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -461,6 +496,7 @@ const activeTab = ref('brief')
 const heroes = ref([])
 const loadingHeroes = ref(false)
 const expectedHeroesFromServer = ref(0)
+const selectedImage = ref(null)
 
 const API_URL = 'http://localhost:8000'
 
@@ -532,6 +568,19 @@ const getIconComponent = (iconName) => {
     'Globe': Globe
   }
   return icons[iconName] || FileText
+}
+
+// Get product image URL
+const getProductImageUrl = (imagePath) => {
+  if (!imagePath) return null
+  
+  // If it's already a base64 data URL, return as is
+  if (imagePath.startsWith('data:')) {
+    return imagePath
+  }
+  
+  // Otherwise, it's a file path - construct URL to backend storage
+  return `${API_URL}/storage/${imagePath}`
 }
 
 // Fetch heroes for selected campaign (initial load)
@@ -700,13 +749,32 @@ const deleteCampaignFromList = async (campaignId, campaignName) => {
         selectedCampaign.value = null
       }
       
-      alert(`✅ ${result.message}`)
     } else {
       alert(`❌ Error: ${result.error}`)
     }
   } catch (error) {
     console.error('Error deleting campaign:', error)
     alert('❌ Failed to delete campaign')
+  }
+}
+
+// Image modal functions
+const openImageModal = (hero) => {
+  selectedImage.value = hero
+  // Prevent body scroll when modal is open
+  document.body.style.overflow = 'hidden'
+}
+
+const closeImageModal = () => {
+  selectedImage.value = null
+  // Restore body scroll
+  document.body.style.overflow = ''
+}
+
+// Handle ESC key to close modal
+const handleKeydown = (event) => {
+  if (event.key === 'Escape' && selectedImage.value) {
+    closeImageModal()
   }
 }
 
@@ -726,6 +794,9 @@ onMounted(async () => {
   if (campaignId && campaigns.value.some(c => c.id === campaignId)) {
     selectCampaign(campaignId)
   }
+  
+  // Add keyboard event listener for ESC key
+  window.addEventListener('keydown', handleKeydown)
 })
 
 // Watch for changes in URL query
@@ -754,6 +825,10 @@ watch(activeTab, (newTab, oldTab) => {
 onUnmounted(() => {
   stopCampaignSSE()
   campaignsSSE.disconnect()
+  // Remove keyboard event listener
+  window.removeEventListener('keydown', handleKeydown)
+  // Restore body scroll in case modal was open
+  document.body.style.overflow = ''
 })
 </script>
 

@@ -8,13 +8,14 @@ This module handles the complete campaign generation pipeline:
 4. Localize images for different markets
 """
 
+import asyncio
 from typing import Dict, Any
 from database import SessionLocal, Campaign, Job
 from core.generate_heroes import generate_heroes
 
-async def process_campaign(job_id: str):
+def process_campaign(job_id: str):
     """
-    Main function to process a campaign
+    Main function to process a campaign (synchronous wrapper for background tasks)
     
     Args:
         job_id: The unique identifier for the campaign job
@@ -24,6 +25,13 @@ async def process_campaign(job_id: str):
         2. Generate hero images (one per product × market)
         3. Resize heroes to different aspect ratios
         4. Localize resized images for each market
+    """
+    # Run the async process in a new event loop
+    asyncio.run(process_campaign_async(job_id))
+
+async def process_campaign_async(job_id: str):
+    """
+    Async implementation of campaign processing
     """
     db = SessionLocal()
     

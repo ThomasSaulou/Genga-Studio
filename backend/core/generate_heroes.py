@@ -4,16 +4,18 @@ Hero Image Generation Module
 Generates hero images for each product × market combination.
 Each hero is the base image that will be resized and localized.
 """
-
+from pydantic import BaseModel
 import asyncio
 from typing import Dict, List, Any
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from services.image_generator import ImageGenerator, TextGenerator
+from utils.image_utils import load_image_as_base64
 from utils.job_manager import update_job_progress
 
 # Storage paths
 STORAGE_DIR = Path(__file__).resolve().parent.parent / "storage"
-HEROES_DIR = STORAGE_DIR / "outputs" / "heroes"
+OUTPUTS_DIR = STORAGE_DIR / "outputs"
+BASE_MATERIALS_DIR = "base_materials"  # Subdirectory name for intermediate files
 
 
 async def generate_heroes(job_id: str, campaign: Dict[str, Any]) -> List[Dict[str, str]]:
@@ -32,13 +34,14 @@ async def generate_heroes(job_id: str, campaign: Dict[str, Any]) -> List[Dict[st
             For each market:
                 1. Generate hero image using GenAI
                 2. Apply brand guidelines (colors, logo)
-                3. Save to storage/outputs/heroes/{campaign_id}/{product}_{market}.png
+                3. Save to storage/outputs/{campaign_id}/heroes/{product}_{market}.png
     """
-    print(f"\n🎨 Starting Hero Generation...")
-    print(f"{'='*80}")
+    print("\n🎨 Starting Hero Generation...")
+    print("=" * 80)
     
-    # Ensure heroes directory exists
-    campaign_heroes_dir = HEROES_DIR / campaign['id']
+    # Ensure campaign output directory exists with heroes subdirectory
+    campaign_dir = OUTPUTS_DIR / campaign['id']
+    campaign_heroes_dir = campaign_dir / "heroes"
     campaign_heroes_dir.mkdir(parents=True, exist_ok=True)
     
     heroes = []
@@ -79,9 +82,9 @@ async def generate_heroes(job_id: str, campaign: Dict[str, Any]) -> List[Dict[st
         
         print(f"  ✅ Saved: {hero_path.name}")
     
-    print(f"\n{'='*80}")
+    print("\n" + "=" * 80)
     print(f"✅ Generated {len(heroes)} hero images")
-    print(f"{'='*80}\n")
+    print("=" * 80 + "\n")
     
     return heroes
 
@@ -111,11 +114,9 @@ async def generate_single_hero(
     filename = f"{safe_product}.png"
     output_path = output_dir / filename
     
-    # Simulate generation time
-    await asyncio.sleep(1)
     
     # Create placeholder image
-    create_hero_image(
+    await create_hero_image_with_gpt(
         output_path=output_path,
         product=product,
         campaign=campaign
@@ -124,83 +125,121 @@ async def generate_single_hero(
     return output_path
 
 
+class HeroImage(BaseModel):
+    product: str
+    background: str
+    text_overlay_description: str
+    composition: str
 
-def create_hero_image(
+async def create_hero_image_with_gpt(
     output_path: Path,
     product: Dict[str, Any],
     campaign: Dict[str, Any]
 ):
     """
-    Create a hero image with product information (generic, not market-specific)
+    Create a hero image with product information using GPT-5
     
-    Args:
-        output_path: Where to save the image
-        product: Product data
-        campaign: Campaign data
+    File Structure:
+        outputs/{campaign_id}/heroes/:
+            - {product}.png: Final image with text overlay (main output)
+            - {product}_composed.png: Final composed image (background + product)
+        
+        outputs/{campaign_id}/base_materials/{product}/:
+            - background.png: AI-generated background
+            - product.png: AI-enhanced product image
+            - final_with_overlay.png: Composed image with text overlay
     """
-    # Image dimensions (standard hero size)
-    width, height = 1200, 630
+    # Initialize generators
+    image_generator = ImageGenerator()
+    text_generator = TextGenerator()
+    product_image = load_image_as_base64(product['image'], STORAGE_DIR)
     
-    # Get primary color from brand guidelines (default to red if invalid)
-    try:
-        primary_color = campaign['brand_guidelines']['primary_color']
-        # Convert hex to RGB
-        primary_color = primary_color.lstrip('#')
-        r, g, b = tuple(int(primary_color[i:i+2], 16) for i in (0, 2, 4))
-        bg_color = (r, g, b)
-    except:
-        bg_color = (235, 16, 0)  # Adobe Red as fallback
+    # Extract campaign data
+    campaign_name = campaign['campaign_name']
+    product_name = product['name']
+    campaign_message = campaign['campaign_message']
+    brand_guidelines = campaign['brand_guidelines']
+    target_markets = campaign['target_markets']
+    target_audience = campaign['target_audience']
+    additional_information = campaign['additional_information']
+
+    # Generate creative direction using GPT
+    creative_prompt = f"""You are an expert creative designer tasked with designing a hero image for a campaign.
     
-    # Create image with primary color background
-    img = Image.new('RGB', (width, height), bg_color)
-    draw = ImageDraw.Draw(img)
+Campaign Details:
+- Campaign Name: {campaign_name}
+- Product Name: {product_name}
+- Campaign Message: {campaign_message}
+- Brand Guidelines: {str(brand_guidelines)}
+- Target Markets: {str(target_markets)}
+- Target Audience: {str(target_audience)}
+- Additional Information: {additional_information}
+
+Provide creative direction for a 9:16 ratio hero image with these elements:
+
+1. product: How the product should be oriented (portrait, landscape, tilted, etc.). Must stay identical to the original product image.
+2. background: Description of the ideal background for the image.
+3. text_overlay_description: Layout description for text overlay (position, size, background, color, etc.)
+4. composition: How to compose the background and product together (do not mention text overlay).
+
+Each description should be one paragraph, maximum 100 words, and self-explanatory."""
+
+    creative_direction = text_generator.generate_structured(creative_prompt, HeroImage)
     
-    # Try to use a nice font, fallback to default
-    try:
-        title_font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 60)
-        subtitle_font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 40)
-        text_font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 30)
-    except:
-        title_font = ImageFont.load_default()
-        subtitle_font = ImageFont.load_default()
-        text_font = ImageFont.load_default()
+    # Generate assets in parallel
+    product_image_result, background_image_result = await asyncio.gather(
+        asyncio.to_thread(
+            image_generator.generate,
+            prompt=creative_direction.product,
+            images=[product_image],
+            background="transparent",
+            input_fidelity="high",
+            size="1024x1536"
+        ),
+        asyncio.to_thread(
+            image_generator.generate,
+            prompt=creative_direction.background,
+            background="opaque",
+            size="1024x1536"
+        ),
+       
+    )
     
-    # Add semi-transparent overlay for better text readability
-    overlay = Image.new('RGBA', (width, height), (0, 0, 0, 100))
-    img.paste(overlay, (0, 0), overlay)
+    # Prepare file paths - materials go in base_materials folder
+    campaign_dir = output_path.parent.parent  # Go up from heroes/ to campaign_id/
+    base_materials_dir = campaign_dir / BASE_MATERIALS_DIR / output_path.stem
+    base_materials_dir.mkdir(parents=True, exist_ok=True)
     
-    # Text content
-    y_position = 150
+    # Material assets (intermediate files in base_materials)
+    background_path = base_materials_dir / "background.png"
+    product_path = base_materials_dir / "product.png"
+    with_overlay_path = base_materials_dir / "final_with_overlay.png"
     
-    # Campaign name
-    campaign_text = campaign['campaign_name']
-    draw.text((60, y_position), campaign_text, fill='white', font=title_font)
-    y_position += 100
+    # Final composed image (in heroes directory)
+    composed_path = output_path.parent / f"{output_path.stem}_composed.png"
     
-    # Product name
-    product_text = f"Product: {product['name']}"
-    draw.text((60, y_position), product_text, fill='white', font=subtitle_font)
-    y_position += 80
+    # Save intermediate assets to materials folder
+    image_generator.save_image(background_image_result['image_base64'], str(background_path))
+    image_generator.save_image(product_image_result['image_base64'], str(product_path))
     
-    # Product description if available
-    if 'description' in product and product['description']:
-        desc = product['description']
-        if len(desc) > 60:
-            desc = desc[:57] + "..."
-        draw.text((60, y_position), desc, fill='white', font=text_font)
-        y_position += 60
+    # Compose background and product - save to main directory
+    composed_result = image_generator.generate(
+        prompt=creative_direction.composition,
+        images=[product_image_result['image_base64'], background_image_result['image_base64']],
+        background="opaque",
+        input_fidelity="high",
+        size="1024x1536"
+    )
+    image_generator.save_image(composed_result['image_base64'], str(composed_path))
+    with_overlay_result = image_generator.generate(
+        prompt=creative_direction.text_overlay_description,
+        images=[composed_result['image_base64']],
+        background="opaque",
+        input_fidelity="high",
+        size="1024x1536"
+    )
+    image_generator.save_image(with_overlay_result['image_base64'], str(with_overlay_path))
     
-    # Campaign message (truncated if too long)
-    message = campaign['campaign_message']
-    if len(message) > 80:
-        message = message[:77] + "..."
-    draw.text((60, y_position), message, fill='white', font=text_font)
-    
-    # Add "HERO IMAGE" watermark at bottom
-    watermark = "HERO IMAGE - PLACEHOLDER"
-    draw.text((60, height - 60), watermark, fill=(255, 255, 255, 180), font=text_font)
-    
-    # Save image
-    img.save(output_path, 'PNG', quality=95)
-    print(f"  💾 Created image: {output_path.name}")
+    # Save the final image with overlay as the main output file
+    image_generator.save_image(with_overlay_result['image_base64'], str(output_path))
 
