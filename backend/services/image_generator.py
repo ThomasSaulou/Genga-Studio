@@ -1,11 +1,12 @@
 """
 OpenAI Image Generation Client (GPT-5 / gpt-image-1)
 Minimal implementation for generating and editing images.
+Uses AsyncOpenAI for true parallel processing.
 """
 
-from openai import OpenAI
+from openai import AsyncOpenAI
 import base64
-from typing import List, Union, Optional
+from typing import List, Optional
 import os
 from pathlib import Path
 from dotenv import load_dotenv
@@ -17,14 +18,23 @@ load_dotenv(env_path)
 
 
 class ImageGenerator:
-    """Minimal client for OpenAI image generation using Responses API"""
+    """Async client for OpenAI image generation using Responses API"""
+    
+    # Shared AsyncOpenAI client for all instances (singleton pattern)
+    _shared_client: Optional[AsyncOpenAI] = None
     
     def __init__(self, api_key: Optional[str] = None):
-        if api_key is None:
-            api_key = os.getenv("OPENAI_API_KEY")
-        self.client = OpenAI(api_key=api_key)
+        # Use a shared client instance to enable parallel requests
+        if ImageGenerator._shared_client is None:
+            if api_key is None:
+                api_key = os.getenv("OPENAI_API_KEY")
+            
+            ImageGenerator._shared_client = AsyncOpenAI(api_key=api_key)
+            print("🔧 Initialized shared AsyncOpenAI client")
+        
+        self.client = ImageGenerator._shared_client
     
-    def generate(
+    async def generate(
         self,
         prompt: str,
         images: Optional[List[str]] = None,  # List of base64 strings
@@ -93,8 +103,8 @@ class ImageGenerator:
         if previous_response_id:
             kwargs["previous_response_id"] = previous_response_id
         
-        # Call API
-        response = self.client.responses.create(**kwargs)
+        # Call API asynchronously
+        response = await self.client.responses.create(**kwargs)
         
         # Extract image
         image_calls = [
@@ -120,21 +130,30 @@ class ImageGenerator:
 
 
 class TextGenerator:
-    """Minimal client for OpenAI text generation using Responses API"""
+    """Async client for OpenAI text generation using Responses API"""
+    
+    # Shared AsyncOpenAI client for all instances (singleton pattern)
+    _shared_client: Optional[AsyncOpenAI] = None
     
     def __init__(self, api_key: Optional[str] = None):
-        if api_key is None:
-            api_key = os.getenv("OPENAI_API_KEY")
-        self.client = OpenAI(api_key=api_key)
+        # Use a shared client instance to enable parallel requests
+        if TextGenerator._shared_client is None:
+            if api_key is None:
+                api_key = os.getenv("OPENAI_API_KEY")
+            
+            TextGenerator._shared_client = AsyncOpenAI(api_key=api_key)
+            print("🔧 Initialized shared AsyncOpenAI client for text")
+        
+        self.client = TextGenerator._shared_client
     
-    def generate(self, prompt: str) -> str:
+    async def generate(self, prompt: str) -> str:
         """Generate text using GPT-5"""
-        response = self.client.responses.create(model="gpt-5", reasoning={"effort": "low"}, input=[{"role": "user", "content": prompt}])
+        response = await self.client.responses.create(model="gpt-5", reasoning={"effort": "low"}, input=[{"role": "user", "content": prompt}])
         return response.output[1].content[0].text
     
-    def generate_structured(self, prompt: str, schema: BaseModel) -> dict:
+    async def generate_structured(self, prompt: str, schema: BaseModel) -> dict:
         """Generate text using GPT-5 and return a structured output"""
-        response = self.client.responses.parse(model="gpt-5", reasoning={"effort": "low"},input=[{"role": "user", "content": prompt}], text_format=schema)
+        response = await self.client.responses.parse(model="gpt-5", reasoning={"effort": "low"},input=[{"role": "user", "content": prompt}], text_format=schema)
         result = response.output[1].content[0].text
         return schema(**json.loads(result))
 

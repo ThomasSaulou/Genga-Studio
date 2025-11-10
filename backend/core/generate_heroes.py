@@ -11,7 +11,7 @@ from pathlib import Path
 from services.image_generator import ImageGenerator, TextGenerator
 from utils.image_utils import load_image_as_base64
 from utils.job_manager import update_job_progress
-from utils.subtask_manager import create_subtasks_for_product, update_subtask_status, get_subtasks_by_product
+from utils.subtask_manager import update_subtask_status, get_subtasks_by_product
 from database import SubtaskStatusEnum
 
 # Storage paths
@@ -50,16 +50,7 @@ async def generate_heroes(job_id: str, campaign: Dict[str, Any]) -> List[Dict[st
     total_heroes = len(campaign['products'])  # 1 hero per product
     current = 0
     
-    # Create all subtasks upfront for all products
-    print("\n📋 Creating subtasks for all products...")
-    for product in campaign['products']:
-        try:
-            subtask_ids = create_subtasks_for_product(job_id, product['name'])
-            print(f"  ✅ Created {len(subtask_ids)} subtasks for {product['name']}")
-        except Exception as e:
-            print(f"  ⚠️ Error creating subtasks for {product['name']}: {str(e)}")
-    
-    print("✅ All subtasks created!\n")
+    # Note: Subtasks are created upfront in process_campaign.py before this function is called
     
     # Generate hero for each product (not per market)
     for product in campaign['products']:
@@ -224,7 +215,7 @@ def prepare_file_paths(output_path: Path) -> Dict[str, Path]:
     }
 
 
-def generate_creative_direction(
+async def generate_creative_direction(
     text_generator: TextGenerator,
     campaign: Dict[str, Any],
     product: Dict[str, Any],
@@ -256,7 +247,7 @@ Campaign Details:
 - Target Audience: {str(campaign['target_audience'])}
 - Additional Information: {campaign['additional_information']}
 
-Provide creative direction for a 9:16 ratio hero image with these elements:
+Provide creative direction for a 16:9 ratio hero image with these elements:
 
 1. product: How the product should be oriented (portrait, landscape, tilted, etc.). Must stay identical to the original product image.
 2. background: Description of the ideal background for the image.
@@ -265,7 +256,11 @@ Provide creative direction for a 9:16 ratio hero image with these elements:
 
 Each description should be one paragraph, maximum 100 words, and self-explanatory."""
 
-    creative_direction = text_generator.generate_structured(creative_prompt, HeroImage)
+    # Call async API directly (no thread pool needed with AsyncOpenAI)
+    creative_direction = await text_generator.generate_structured(
+        creative_prompt,
+        HeroImage
+    )
     
     complete_subtask(subtasks, "Initial Prompt Creation")
     
@@ -299,21 +294,19 @@ async def generate_base_assets(
     start_subtask(subtasks, "Create Background 16:9")
     start_subtask(subtasks, "Generate Product Image")
     
-    # Generate assets in parallel
+    # Generate assets in parallel using AsyncOpenAI
     product_image_result, background_image_result = await asyncio.gather(
-        asyncio.to_thread(
-            image_generator.generate,
+        image_generator.generate(
             prompt=creative_direction.product,
             images=[product_image],
             background="transparent",
             input_fidelity="high",
-            size="1024x1536"
+            size="1536x1024"
         ),
-        asyncio.to_thread(
-            image_generator.generate,
+        image_generator.generate(
             prompt=creative_direction.background,
             background="opaque",
-            size="1024x1536"
+            size="1536x1024"
         ),
     )
     
@@ -336,7 +329,7 @@ async def generate_base_assets(
     return product_image_result, background_image_result
 
 
-def compose_images(
+async def compose_images(
     image_generator: ImageGenerator,
     creative_direction: HeroImage,
     product_image_result: Dict[str, Any],
@@ -364,13 +357,13 @@ def compose_images(
     """
     start_subtask(subtasks, "Insert Product in Background")
     
-    # Compose images
-    composed_result = image_generator.generate(
+    # Compose images using AsyncOpenAI
+    composed_result = await image_generator.generate(
         prompt=creative_direction.composition,
         images=[product_image_result['image_base64'], background_image_result['image_base64']],
         background="opaque",
         input_fidelity="high",
-        size="1024x1536"
+        size="1536x1024"
     )
     image_generator.save_image(composed_result['image_base64'], str(file_paths['composed']))
     
@@ -383,7 +376,7 @@ def compose_images(
     return composed_result
 
 
-def add_text_overlay(
+async def add_text_overlay(
     image_generator: ImageGenerator,
     creative_direction: HeroImage,
     composed_result: Dict[str, Any],
@@ -406,13 +399,13 @@ def add_text_overlay(
     """
     start_subtask(subtasks, "Add Text Overlay")
     
-    # Generate with overlay
-    with_overlay_result = image_generator.generate(
+    # Generate with overlay using AsyncOpenAI
+    with_overlay_result = await image_generator.generate(
         prompt=creative_direction.text_overlay_description,
         images=[composed_result['image_base64']],
         background="opaque",
         input_fidelity="high",
-        size="1024x1536"
+        size="1536x1024"
     )
     
     # Save both copies
@@ -466,7 +459,7 @@ async def create_hero_image_with_gpt(
     file_paths = prepare_file_paths(output_path)
     
     # Step 1: Generate creative direction
-    creative_direction = generate_creative_direction(
+    creative_direction = await generate_creative_direction(
         text_generator=text_generator,
         campaign=campaign,
         product=product,
@@ -485,7 +478,7 @@ async def create_hero_image_with_gpt(
     )
     
     # Step 3: Compose images
-    composed_result = compose_images(
+    composed_result = await compose_images(
         image_generator=image_generator,
         creative_direction=creative_direction,
         product_image_result=product_image_result,
@@ -497,7 +490,7 @@ async def create_hero_image_with_gpt(
     )
     
     # Step 4: Add text overlay
-    add_text_overlay(
+    await add_text_overlay(
         image_generator=image_generator,
         creative_direction=creative_direction,
         composed_result=composed_result,
