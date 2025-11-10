@@ -22,6 +22,7 @@ app.mount("/storage", StaticFiles(directory=str(STORAGE_DIR)), name="storage")
 
 # Ensure storage directories exist
 (STORAGE_DIR / "inputs" / "products").mkdir(parents=True, exist_ok=True)
+(STORAGE_DIR / "inputs" / "logos").mkdir(parents=True, exist_ok=True)
 (STORAGE_DIR / "outputs").mkdir(parents=True, exist_ok=True)
 
 # Configure CORS
@@ -76,6 +77,34 @@ async def create_campaign(campaign: CampaignData, background_tasks: BackgroundTa
             
             # Replace base64 with file path
             product.image = str(image_path.relative_to(STORAGE_DIR))
+    
+    # Save brand logo to storage and replace base64 with file path
+    if campaign.brand_guidelines.logo_path and campaign.brand_guidelines.logo_path.startswith('data:image'):
+        # Extract base64 data
+        header, base64_data = campaign.brand_guidelines.logo_path.split(',', 1)
+        image_bytes = base64.b64decode(base64_data)
+        
+        # Determine file extension
+        if 'png' in header:
+            ext = 'png'
+        elif 'jpeg' in header or 'jpg' in header:
+            ext = 'jpg'
+        elif 'svg' in header:
+            ext = 'svg'
+        else:
+            ext = 'png'
+        
+        # Create unique filename
+        filename = f"logo_{uuid.uuid4().hex[:8]}.{ext}"
+        logo_path = STORAGE_DIR / "inputs" / "logos" / filename
+        logo_path.parent.mkdir(parents=True, exist_ok=True)
+        
+        # Save logo
+        with open(logo_path, 'wb') as f:
+            f.write(image_bytes)
+        
+        # Replace base64 with file path
+        campaign.brand_guidelines.logo_path = str(logo_path.relative_to(STORAGE_DIR))
     
     # Create campaign and job in database
     job_id = create_job(campaign, total_creatives)

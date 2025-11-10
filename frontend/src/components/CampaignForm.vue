@@ -31,7 +31,9 @@ const formData = reactive({
   brand_guidelines: {
     primary_color: '#EB1000',
     secondary_color: '#FFFFFF',
-    logo_placement: 'top-right'
+    logo_placement: 'top-right',
+    logo: null,
+    logoPreview: null
   },
   aspect_ratios: ['1:1', '9:16', '16:9'],
   additional_information: ''
@@ -78,6 +80,25 @@ const removeImage = (index) => {
   formData.products[index].imagePreview = null
 }
 
+const handleLogoUpload = (event) => {
+  const file = event.target.files[0]
+  if (file) {
+    formData.brand_guidelines.logo = file
+    
+    // Create preview
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      formData.brand_guidelines.logoPreview = e.target.result
+    }
+    reader.readAsDataURL(file)
+  }
+}
+
+const removeLogo = () => {
+  formData.brand_guidelines.logo = null
+  formData.brand_guidelines.logoPreview = null
+}
+
 const addMarket = () => {
   formData.target_markets.push({ region: '', countries: '' })
 }
@@ -109,29 +130,76 @@ const selectPlatform = (platform) => {
 
 const loadExample = async () => {
   try {
-    const response = await fetch('/campaign_data.json')
+    const response = await fetch('/demo_files/campaign_data.json')
     if (!response.ok) {
       throw new Error('Failed to load example data')
     }
     const data = await response.json()
     
     formData.campaign_name = data.campaign_name
-    formData.products = data.products.map(p => ({
-      name: typeof p === 'string' ? p : p.name,
-      image: null,
-      imagePreview: null
+    
+    // Load products with images
+    formData.products = await Promise.all(data.products.map(async (p) => {
+      const product = {
+        name: typeof p === 'string' ? p : p.name,
+        image: null,
+        imagePreview: null
+      }
+      
+      // Load product image if specified
+      if (p.image) {
+        try {
+          const imgResponse = await fetch(`/demo_files/${p.image}`)
+          const blob = await imgResponse.blob()
+          const reader = new FileReader()
+          const base64 = await new Promise((resolve) => {
+            reader.onload = () => resolve(reader.result)
+            reader.readAsDataURL(blob)
+          })
+          product.imagePreview = base64
+        } catch (err) {
+          console.warn(`Could not load image for ${product.name}:`, err)
+        }
+      }
+      
+      return product
     }))
+    
     formData.target_markets = data.target_markets.map(m => ({
       region: m.region,
       countries: m.countries.join(', ')
     }))
     formData.target_audience = data.target_audience
     formData.campaign_message = data.campaign_message
-    formData.brand_guidelines = data.brand_guidelines
+    formData.brand_guidelines = {
+      primary_color: data.brand_guidelines.primary_color,
+      secondary_color: data.brand_guidelines.secondary_color,
+      logo_placement: data.brand_guidelines.logo_placement,
+      logo: null,
+      logoPreview: null
+    }
+    
+    // Load brand logo if specified
+    if (data.brand_guidelines.logo) {
+      try {
+        const logoResponse = await fetch(`/demo_files/${data.brand_guidelines.logo}`)
+        const blob = await logoResponse.blob()
+        const reader = new FileReader()
+        const base64 = await new Promise((resolve) => {
+          reader.onload = () => resolve(reader.result)
+          reader.readAsDataURL(blob)
+        })
+        formData.brand_guidelines.logoPreview = base64
+      } catch (err) {
+        console.warn('Could not load logo:', err)
+      }
+    }
+    
     formData.aspect_ratios = data.aspect_ratios
     formData.additional_information = data.additional_information
     
     // Show success feedback
+    console.log('✅ Example campaign loaded successfully with images!')
   } catch (error) {
     console.error('Error loading example:', error)
     alert('❌ Failed to load example campaign. Please check the console for details.')
@@ -159,7 +227,12 @@ const generateJson = async () => {
     })),
     target_audience: formData.target_audience,
     campaign_message: formData.campaign_message,
-    brand_guidelines: formData.brand_guidelines,
+    brand_guidelines: {
+      primary_color: formData.brand_guidelines.primary_color,
+      secondary_color: formData.brand_guidelines.secondary_color,
+      logo_placement: formData.brand_guidelines.logo_placement,
+      logo_path: formData.brand_guidelines.logoPreview || null
+    },
     aspect_ratios: formData.aspect_ratios,
     additional_information: formData.additional_information
   }
@@ -203,7 +276,9 @@ const clearForm = () => {
   formData.brand_guidelines = {
     primary_color: '#EB1000',
     secondary_color: '#FFFFFF',
-    logo_placement: 'top-right'
+    logo_placement: 'top-right',
+    logo: null,
+    logoPreview: null
   }
   formData.aspect_ratios = ['1:1', '9:16', '16:9']
   formData.additional_information = ''
@@ -454,6 +529,43 @@ const clearForm = () => {
               />
             </div>
           </div>
+          
+          <!-- Brand Logo Upload -->
+          <div class="space-y-2">
+            <Label>Brand Logo (optional)</Label>
+            <div v-if="formData.brand_guidelines.logoPreview" class="relative">
+              <img 
+                :src="formData.brand_guidelines.logoPreview" 
+                alt="Brand logo preview" 
+                class="w-full h-32 object-contain rounded-md border bg-gray-50 p-2"
+              />
+              <Button
+                @click="removeLogo"
+                variant="destructive"
+                size="sm"
+                class="absolute top-2 right-2"
+              >
+                <Trash2 class="w-3 h-3" />
+              </Button>
+            </div>
+            <div v-else class="flex items-center gap-2">
+              <label 
+                for="brand-logo"
+                class="flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 cursor-pointer"
+              >
+                <Upload class="w-4 h-4" />
+                Upload Logo
+              </label>
+              <input
+                id="brand-logo"
+                type="file"
+                accept="image/*"
+                @change="handleLogoUpload"
+                class="hidden"
+              />
+            </div>
+          </div>
+          
           <div class="space-y-2">
             <Label>Logo Placement *</Label>
             <select 

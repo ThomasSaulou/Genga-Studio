@@ -10,7 +10,7 @@ from database import SessionLocal, Subtask, SubtaskStatusEnum
 # Define subtask types for hero generation
 HERO_SUBTASKS = [
     {"name": "Initial Prompt Creation", "order": 1},
-    {"name": "Create Background 16:9", "order": 2},
+    {"name": "Create Background 1:1", "order": 2},
     {"name": "Generate Product Image", "order": 3},
     {"name": "Insert Product in Background", "order": 4}
 ]
