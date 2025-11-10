@@ -1,0 +1,98 @@
+## 🧾 Example Campaign Brief
+
+**Campaign Name:** “Fresh Start Morning” — Global Launch of GreenTea+ Drink
+
+---
+
+### 🎯 1. Campaign Objective
+
+Increase brand awareness and drive product trial for **GreenTea+**, a new ready-to-drink green tea with natural caffeine, across **Europe and Asia-Pacific**.
+
+Target: +20% engagement rate over baseline campaigns within 30 days.
+
+---
+
+### 👥 2. Target Audience
+
+- **Demographics:** Ages 18–35, urban professionals and students
+- **Psychographics:** Health-conscious, eco-aware, interested in natural beverages
+- **Pain Points:** Fatigue, lack of focus, seeking healthy alternatives to coffee
+- **Desired Response:** “GreenTea+ gives me a natural energy boost to start my day.”
+
+---
+
+### 💬 3. Key Message
+
+> “Start your day fresh and focused — with the natural energy of GreenTea+.”
+> 
+
+**Supporting Points:**
+
+- 100% natural ingredients
+- Sustainably sourced green tea
+- Light caffeine for balanced energy
+
+---
+
+### 🖼️ 4. Master Asset (Base Creative)
+
+- **Hero Image:** Product bottle on a bright morning background with splash effect
+- **Primary Headline:** “A Fresh Start, the Natural Way.”
+- **CTA:** “Try GreenTea+ Today”
+- **Formats Required:** Square (Instagram), Vertical (TikTok), Landscape (YouTube)
+
+---
+
+### 🌍 5. Localization Guidelines
+
+| Market | Language | Adaptation Notes |
+| --- | --- | --- |
+| France | French | Emphasize “naturel” and morning freshness; use soft green tones |
+| Japan | Japanese | Highlight focus and calm energy; subtle color palette |
+| Germany | German | Emphasize sustainable sourcing; use bold green accents |
+
+---
+
+### 🎨 6. Brand Guidelines
+
+- **Logo placement:** Top right corner, white space margin 16 px minimum
+- **Colors:** #00A86B (Primary), #FFFFFF (Secondary)
+- **Typography:** Sans-serif clean font (Brand Sans Regular)
+- **Tone of Voice:** Friendly, uplifting, confident
+
+---
+
+### ⚖️ 7. Legal & Compliance Requirements
+
+- Add disclaimer: “Contains caffeine. Not recommended for children or pregnant women.”
+- Verify translations of “natural energy” claims for regional compliance.
+- Ensure all imagery aligns with sustainability messaging (no plastic waste visuals).
+
+---
+
+### 📅 8. Timeline
+
+| Phase | Owner | Deadline |
+| --- | --- | --- |
+| Brief Submission | Marketing | June 1 |
+| Creative Generation | Creative Team | June 5 |
+| Review & Localization | Local Markets | June 10 |
+| Legal/Compliance Check | Legal Team | June 12 |
+| Campaign Launch | Ad Ops | June 15 |
+
+---
+
+### 📈 9. Success Metrics
+
+- CTR ≥ 2.5% on social placements
+- Engagement rate ≥ 5%
+- Conversion uplift vs. control ≥ +10%
+
+---
+
+### 🧰 10. Assets Provided
+
+- Product pack shots (PNG)
+- Brand font files
+- Sample previous campaign visuals
+- Copy tone examples
