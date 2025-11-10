@@ -341,7 +341,7 @@
                 <!-- Tasks List -->
                 <div v-else class="space-y-6">
                   <!-- Product Section -->
-                  <div v-for="(tasks, productName) in subtasks" :key="productName" class="border rounded-lg overflow-hidden">
+                  <div v-for="(tasks, productName) in subtasks" :key="productName" class="border rounded-lg" style="overflow: visible;">
                     <div class="bg-gray-50 px-4 py-3 border-b">
                       <div class="flex items-center justify-between">
                         <h3 class="font-semibold text-lg">{{ productName }}</h3>
@@ -359,9 +359,10 @@
                       <div 
                         v-for="task in tasks" 
                         :key="task.id" 
-                        class="p-4 hover:bg-gray-50 transition-colors"
+                        class="p-4 hover:bg-gray-50 transition-colors relative"
                         :class="{ 'cursor-pointer': task.result_path }"
                         @click="task.result_path ? openTaskImageModal(task) : null"
+                        style="overflow: visible;"
                       >
                         <div class="flex items-center justify-between">
                           <div class="flex items-center gap-3 flex-1">
@@ -410,17 +411,47 @@
                           </div>
 
                           <!-- Status Badge -->
-                          <span 
-                            :class="[
-                              'px-3 py-1 rounded-full text-xs font-medium flex-shrink-0',
-                              task.status === 'completed' ? 'bg-green-100 text-green-800' :
-                              task.status === 'processing' ? 'bg-blue-100 text-blue-800' :
-                              task.status === 'failed' ? 'bg-red-100 text-red-800' :
-                              'bg-gray-100 text-gray-800'
-                            ]"
-                          >
-                            {{ task.status }}
-                          </span>
+                          <div class="flex items-center gap-2">
+                            <!-- Validation Badges (for localized tasks only) -->
+                            <div v-if="task.validation" class="flex items-center gap-2">
+                              <Tooltip :content="task.validation.brand_compliance_comment">
+                                <div 
+                                  :class="[
+                                    'px-2 py-1 rounded text-xs font-medium cursor-help',
+                                    task.validation.brand_compliance === 'good' 
+                                      ? 'bg-green-100 text-green-800 border border-green-200' 
+                                      : 'bg-red-100 text-red-800 border border-red-200'
+                                  ]"
+                                >
+                                  {{ task.validation.brand_compliance === 'good' ? '✅' : '⚠️' }} Brand
+                                </div>
+                              </Tooltip>
+                              <Tooltip :content="task.validation.legal_content_check_comment">
+                                <div 
+                                  :class="[
+                                    'px-2 py-1 rounded text-xs font-medium cursor-help',
+                                    task.validation.legal_content_check === 'good' 
+                                      ? 'bg-green-100 text-green-800 border border-green-200' 
+                                      : 'bg-red-100 text-red-800 border border-red-200'
+                                  ]"
+                                >
+                                  {{ task.validation.legal_content_check === 'good' ? '✅' : '⚠️' }} Legal
+                                </div>
+                              </Tooltip>
+                            </div>
+                            
+                            <span 
+                              :class="[
+                                'px-3 py-1 rounded-full text-xs font-medium flex-shrink-0',
+                                task.status === 'completed' ? 'bg-green-100 text-green-800' :
+                                task.status === 'processing' ? 'bg-blue-100 text-blue-800' :
+                                task.status === 'failed' ? 'bg-red-100 text-red-800' :
+                                'bg-gray-100 text-gray-800'
+                              ]"
+                            >
+                              {{ task.status }}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -609,7 +640,7 @@
                         <div 
                           v-for="img in getLocalizedByProductAndCountry(product, country)" 
                           :key="img.filename"
-                          class="border rounded-lg overflow-hidden hover:shadow-lg transition-shadow cursor-pointer"
+                          class="border rounded-lg overflow-hidden hover:shadow-lg transition-shadow cursor-pointer relative"
                           @click="openLocalizedImageModal(img)"
                         >
                           <img 
@@ -617,6 +648,37 @@
                             :alt="`${img.product} - ${img.aspect_ratio} - ${img.country}`"
                             class="w-full h-48 object-cover"
                           />
+                          
+                          <!-- Validation Overlay -->
+                          <div v-if="img.validation" class="absolute top-2 right-2 flex flex-col gap-1 z-10">
+                            <Tooltip :content="img.validation.brand_compliance_comment">
+                              <div 
+                                :class="[
+                                  'px-2 py-1 rounded text-xs font-semibold backdrop-blur-sm cursor-help flex items-center gap-1',
+                                  img.validation.brand_compliance === 'good' 
+                                    ? 'bg-green-100/95 text-green-800' 
+                                    : 'bg-red-100/95 text-red-800'
+                                ]"
+                              >
+                                <span>{{ img.validation.brand_compliance === 'good' ? '✅' : '⚠️' }}</span>
+                                <span>Brand</span>
+                              </div>
+                            </Tooltip>
+                            <Tooltip :content="img.validation.legal_content_check_comment">
+                              <div 
+                                :class="[
+                                  'px-2 py-1 rounded text-xs font-semibold backdrop-blur-sm cursor-help flex items-center gap-1',
+                                  img.validation.legal_content_check === 'good' 
+                                    ? 'bg-green-100/95 text-green-800' 
+                                    : 'bg-red-100/95 text-red-800'
+                                ]"
+                              >
+                                <span>{{ img.validation.legal_content_check === 'good' ? '✅' : '⚠️' }}</span>
+                                <span>Legal</span>
+                              </div>
+                            </Tooltip>
+                          </div>
+                          
                           <div class="p-3">
                             <p class="font-medium text-sm">{{ img.aspect_ratio }}</p>
                             <p class="text-xs text-muted-foreground">{{ img.filename }}</p>
@@ -692,6 +754,7 @@ import CardHeader from '../components/ui/CardHeader.vue'
 import CardTitle from '../components/ui/CardTitle.vue'
 import CardContent from '../components/ui/CardContent.vue'
 import Skeleton from '../components/ui/Skeleton.vue'
+import Tooltip from '../components/Tooltip.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -971,6 +1034,16 @@ const startCampaignSSE = () => {
                 await fetchResized()
               }
             }
+            
+            // If we're on the localized tab and there are completed localization tasks, refresh localized images
+            if (activeTab.value === 'localized') {
+              const hasCompletedLocalization = Object.values(data.subtasks).flat().some(
+                task => task.task_name.startsWith('Localize for') && task.status === 'completed'
+              )
+              if (hasCompletedLocalization) {
+                await fetchLocalized()
+              }
+            }
           }
         }
       } else if (eventType === 'complete') {
@@ -982,6 +1055,7 @@ const startCampaignSSE = () => {
         // Final fetch when complete
         await fetchHeroes()
         await fetchResized()
+        await fetchLocalized()
         
         // Update final subtasks from SSE
         if (data.subtasks) {

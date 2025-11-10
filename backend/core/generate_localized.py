@@ -14,6 +14,7 @@ from services.image_generator import TextGenerator
 from utils.campaign_renderer import CampaignRenderInput, CampaignRenderer, render_campaign_to_png
 from utils.subtask_manager import update_subtask_status, get_subtasks_by_product
 from utils.job_manager import update_job_progress
+from core.validate_images import validate_localized_images
 
 # Storage paths
 STORAGE_DIR = Path(__file__).resolve().parent.parent / "storage"
@@ -288,5 +289,29 @@ async def generate_localized_images(
                 })
     
     print(f"\n  ✅ Product {product_name} localization completed: {len(localized)} localized images")
+    
+    # Step 4: Validate localized images
+    
+    validations = await validate_localized_images(
+        localized_images=localized,
+        campaign=campaign,
+        job_id=job_id
+    )
+    
+    # Attach validation results to localized images
+    for loc_img in localized:
+        # Find matching validation
+        matching_validation = next(
+            (v for v in validations if v['image_path'] == loc_img['path']),
+            None
+        )
+        if matching_validation:
+            loc_img['validation'] = {
+                'brand_compliance': matching_validation['brand_compliance'],
+                'brand_compliance_comment': matching_validation['brand_compliance_comment'],
+                'legal_content_check': matching_validation['legal_content_check'],
+                'legal_content_check_comment': matching_validation['legal_content_check_comment']
+            }
+    
     return localized
     

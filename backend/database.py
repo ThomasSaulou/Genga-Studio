@@ -78,6 +78,12 @@ class Subtask(Base):
     updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
     completed_at = Column(DateTime, nullable=True)
     
+    # Validation fields (for localized images only)
+    brand_compliance = Column(String, nullable=True)  # "good", "bad"
+    brand_compliance_comment = Column(Text, nullable=True)
+    legal_content_check = Column(String, nullable=True)  # "good", "bad"
+    legal_content_check_comment = Column(Text, nullable=True)
+    
     # Relationship
     job = relationship("Job", back_populates="subtasks")
 

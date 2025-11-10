@@ -195,6 +195,69 @@ def create_localization_subtasks_for_product(
         db.close()
 
 
+def update_subtask_validation(
+    job_id: str,
+    product_name: str,
+    aspect_ratio: str,
+    country: str,
+    brand_compliance: str,
+    brand_compliance_comment: str,
+    legal_content_check: str,
+    legal_content_check_comment: str
+):
+    """
+    Update validation fields for a localization subtask
+    
+    Args:
+        job_id: Campaign job ID
+        product_name: Product name
+        aspect_ratio: Aspect ratio
+        country: Country
+        brand_compliance: "good" or "bad"
+        brand_compliance_comment: Comment about brand compliance
+        legal_content_check: "good" or "bad"
+        legal_content_check_comment: Comment about legal content
+    """
+    db = SessionLocal()
+    
+    try:
+        # Find the localization subtask
+        task_name = LOCALIZATION_SUBTASK_TEMPLATE["name"].format(
+            aspect_ratio=aspect_ratio,
+            country=country
+        )
+        
+        subtask = db.query(Subtask).filter(
+            Subtask.job_id == job_id,
+            Subtask.product_name == product_name,
+            Subtask.task_name == task_name
+        ).first()
+        
+        if not subtask:
+            print(f"⚠️ Localization subtask not found for {product_name} {aspect_ratio} {country}")
+            return
+        
+        # Update validation fields
+        subtask.brand_compliance = brand_compliance
+        subtask.brand_compliance_comment = brand_compliance_comment
+        subtask.legal_content_check = legal_content_check
+        subtask.legal_content_check_comment = legal_content_check_comment
+        subtask.updated_at = datetime.now()
+        
+        db.commit()
+        
+        brand_emoji = "✅" if brand_compliance == "good" else "⚠️"
+        legal_emoji = "✅" if legal_content_check == "good" else "⚠️"
+        print(f"Validation updated for subtask {subtask.id}: Brand {brand_emoji} Legal {legal_emoji}")
+        
+    except Exception as e:
+        db.rollback()
+        print(f"❌ Error updating subtask validation: {str(e)}")
+        raise
+    finally:
+        db.close()
+
+
 def update_subtask_status(
     subtask_id: int,
     status: SubtaskStatusEnum,
@@ -266,7 +329,7 @@ def get_subtasks_by_job(job_id: str) -> List[Dict[str, Any]]:
         
         result = []
         for subtask in subtasks:
-            result.append({
+            subtask_data = {
                 "id": subtask.id,
                 "product_name": subtask.product_name,
                 "task_name": subtask.task_name,
@@ -277,7 +340,18 @@ def get_subtasks_by_job(job_id: str) -> List[Dict[str, Any]]:
                 "created_at": subtask.created_at.isoformat() if subtask.created_at else None,
                 "updated_at": subtask.updated_at.isoformat() if subtask.updated_at else None,
                 "completed_at": subtask.completed_at.isoformat() if subtask.completed_at else None
-            })
+            }
+            
+            # Add validation fields if present
+            if subtask.brand_compliance or subtask.legal_content_check:
+                subtask_data["validation"] = {
+                    "brand_compliance": subtask.brand_compliance,
+                    "brand_compliance_comment": subtask.brand_compliance_comment,
+                    "legal_content_check": subtask.legal_content_check,
+                    "legal_content_check_comment": subtask.legal_content_check_comment
+                }
+            
+            result.append(subtask_data)
         
         return result
         
@@ -306,7 +380,7 @@ def get_subtasks_by_product(job_id: str, product_name: str) -> List[Dict[str, An
         
         result = []
         for subtask in subtasks:
-            result.append({
+            subtask_data = {
                 "id": subtask.id,
                 "task_name": subtask.task_name,
                 "task_order": subtask.task_order,
@@ -316,7 +390,18 @@ def get_subtasks_by_product(job_id: str, product_name: str) -> List[Dict[str, An
                 "created_at": subtask.created_at.isoformat() if subtask.created_at else None,
                 "updated_at": subtask.updated_at.isoformat() if subtask.updated_at else None,
                 "completed_at": subtask.completed_at.isoformat() if subtask.completed_at else None
-            })
+            }
+            
+            # Add validation fields if present
+            if subtask.brand_compliance or subtask.legal_content_check:
+                subtask_data["validation"] = {
+                    "brand_compliance": subtask.brand_compliance,
+                    "brand_compliance_comment": subtask.brand_compliance_comment,
+                    "legal_content_check": subtask.legal_content_check,
+                    "legal_content_check_comment": subtask.legal_content_check_comment
+                }
+            
+            result.append(subtask_data)
         
         return result
         
