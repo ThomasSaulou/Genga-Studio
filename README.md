@@ -60,7 +60,6 @@ The system uses a **Job → Subtask** hierarchy stored in SQLite:
 - **Subtasks**: Individual atomic tasks (e.g., "Create Background", "Localize to FR") with status tracking, timing, and validation results
 - **SSE (Server-Sent Events)**: Real-time progress streaming to the frontend via `/api/campaigns/{id}/stream`
 
-Tasks are processed **sequentially** in the main async event loop, with subtask status updates pushed to clients via SSE polling (1-second intervals).
 
 ### Scaling Considerations
 
