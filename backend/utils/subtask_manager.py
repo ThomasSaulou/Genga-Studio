@@ -349,7 +349,9 @@ def get_subtasks_by_job(job_id: str) -> List[Dict[str, Any]]:
                 "error": subtask.error,
                 "created_at": subtask.created_at.isoformat() if subtask.created_at else None,
                 "updated_at": subtask.updated_at.isoformat() if subtask.updated_at else None,
-                "completed_at": subtask.completed_at.isoformat() if subtask.completed_at else None
+                "started_at": subtask.started_at.isoformat() if subtask.started_at else None,
+                "completed_at": subtask.completed_at.isoformat() if subtask.completed_at else None,
+                "duration_seconds": subtask.duration_seconds
             }
             
             # Add validation fields if present
@@ -399,7 +401,9 @@ def get_subtasks_by_product(job_id: str, product_name: str) -> List[Dict[str, An
                 "error": subtask.error,
                 "created_at": subtask.created_at.isoformat() if subtask.created_at else None,
                 "updated_at": subtask.updated_at.isoformat() if subtask.updated_at else None,
-                "completed_at": subtask.completed_at.isoformat() if subtask.completed_at else None
+                "started_at": subtask.started_at.isoformat() if subtask.started_at else None,
+                "completed_at": subtask.completed_at.isoformat() if subtask.completed_at else None,
+                "duration_seconds": subtask.duration_seconds
             }
             
             # Add validation fields if present
