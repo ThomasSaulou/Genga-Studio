@@ -33,6 +33,9 @@ echo "Installing Python dependencies..."
 pip install --upgrade pip
 pip install -r requirements.txt
 
+echo "Installing Playwright browsers..."
+playwright install chromium
+
 echo "Creating storage directories..."
 mkdir -p storage/inputs/logos
 mkdir -p storage/inputs/products
@@ -62,8 +65,6 @@ if [ ! -f "backend/.env" ]; then
 # OpenAI API Configuration
 OPENAI_API_KEY=your_openai_api_key_here
 
-# Optional: Model configuration
-# OPENAI_MODEL=gpt-4o
 EOF
     echo "⚠️  Please edit backend/.env and add your OpenAI API key"
 fi
