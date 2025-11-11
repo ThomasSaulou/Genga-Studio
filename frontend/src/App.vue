@@ -31,6 +31,13 @@ import { Sparkles } from 'lucide-vue-next'
           >
             View Campaigns
           </router-link>
+          <router-link 
+            to="/monitoring" 
+            class="px-4 py-2 rounded-md hover:bg-gray-100 transition-colors flex items-center gap-2"
+            :class="{ 'bg-gray-100 font-medium': $route.path.startsWith('/monitoring') }"
+          >
+            📊 Monitoring
+          </router-link>
         </nav>
       </div>
     </header>

@@ -76,7 +76,9 @@ class Subtask(Base):
     error = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.now)
     updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+    started_at = Column(DateTime, nullable=True)  # When task actually started processing
     completed_at = Column(DateTime, nullable=True)
+    duration_seconds = Column(Float, nullable=True)  # Task duration in seconds
     
     # Validation fields (for localized images only)
     brand_compliance = Column(String, nullable=True)  # "good", "bad"
