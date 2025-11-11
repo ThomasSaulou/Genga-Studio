@@ -10,6 +10,7 @@ This module handles the complete campaign generation pipeline:
 
 import asyncio
 from typing import Dict, Any
+from pathlib import Path
 from database import SessionLocal, Campaign, Job
 from utils.subtask_manager import (
     create_subtasks_for_product,
@@ -39,6 +40,7 @@ async def process_campaign_async(job_id: str):
     Processes all products in parallel for maximum speed
     """
     db = SessionLocal()
+    logger = None
     
     try:
         # Load campaign data

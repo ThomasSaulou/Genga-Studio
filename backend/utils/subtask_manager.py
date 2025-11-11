@@ -282,8 +282,13 @@ def update_subtask_status(
             print(f"⚠️ Subtask {subtask_id} not found")
             return
         
+        now = datetime.now()
         subtask.status = status
-        subtask.updated_at = datetime.now()
+        subtask.updated_at = now
+        
+        # Track start time when processing begins
+        if status == SubtaskStatusEnum.PROCESSING and not subtask.started_at:
+            subtask.started_at = now
         
         if result_path:
             subtask.result_path = result_path
@@ -291,13 +296,18 @@ def update_subtask_status(
         if error:
             subtask.error = error
         
+        # Calculate duration when task completes or fails
         if status == SubtaskStatusEnum.COMPLETED or status == SubtaskStatusEnum.FAILED:
-            subtask.completed_at = datetime.now()
+            subtask.completed_at = now
+            if subtask.started_at:
+                duration = (now - subtask.started_at).total_seconds()
+                subtask.duration_seconds = round(duration, 2)
         
         db.commit()
         
         status_emoji = "✅" if status == SubtaskStatusEnum.COMPLETED else "⏳" if status == SubtaskStatusEnum.PROCESSING else "❌"
-        print(f"{status_emoji} Subtask {subtask_id} ({subtask.task_name}): {status.value}")
+        duration_str = f" ({subtask.duration_seconds}s)" if subtask.duration_seconds else ""
+        print(f"{status_emoji} Subtask {subtask_id} ({subtask.task_name}): {status.value}{duration_str}")
         
     except Exception as e:
         db.rollback()
