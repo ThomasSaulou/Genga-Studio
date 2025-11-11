@@ -13,6 +13,16 @@ Automate the creation of marketing campaign assets by generating hero images wit
 ./setup.sh
 ```
 
+This will:
+- Create Python virtual environment
+- Install all Python dependencies (including Playwright)
+- Install Chromium browser (for HTML-to-image rendering)
+- Set up frontend dependencies
+- Initialize the database
+- Create `.env` template
+
+**Note**: Chromium installation works on macOS, Linux, and Windows. On Linux, you may need to install system dependencies with `playwright install-deps chromium` if you encounter issues.
+
 ### Run
 ```bash
 ./run.sh
@@ -23,7 +33,7 @@ Automate the creation of marketing campaign assets by generating hero images wit
 
 ### Configuration
 
-1. Copy `backend/.env.example` to `backend/.env`
+1. Edit `backend/.env` (created by setup.sh)
 2. Add your OpenAI API key: `OPENAI_API_KEY=your_key_here`
 
 **Performance Tip**: For faster processing during development, edit `backend/services/image_generator.py` line 91 and change `"quality": "auto"` to `"quality": "low"`.

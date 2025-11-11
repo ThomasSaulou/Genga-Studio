@@ -10,7 +10,6 @@ This module handles the complete campaign generation pipeline:
 
 import asyncio
 from typing import Dict, Any
-from pathlib import Path
 from database import SessionLocal, Campaign, Job
 from utils.subtask_manager import (
     create_subtasks_for_product,
@@ -39,10 +38,25 @@ async def process_campaign_async(job_id: str):
     Async implementation of campaign processing
     Processes all products in parallel for maximum speed
     """
+    from services.image_generator import OpenAIConfigError
+    
     db = SessionLocal()
-    logger = None
     
     try:
+        # Validate OpenAI configuration early
+        try:
+            from services.image_generator import ImageGenerator
+            # This will raise OpenAIConfigError if key is missing or invalid
+            _ = ImageGenerator()
+        except OpenAIConfigError as e:
+            error_msg = f"⚠️ OpenAI Configuration Error: {str(e)}"
+            print(f"\n{'='*80}")
+            print(error_msg)
+            print(f"{'='*80}\n")
+            from utils.job_manager import fail_job
+            fail_job(job_id, str(e))
+            return
+        
         # Load campaign data
         campaign = load_campaign_data(db, job_id)
         
@@ -246,7 +260,46 @@ async def process_single_product(
         print(f"  ✅ Product {product_name} completed: 1 hero + {len(resized)} resized + {len(localized)} localized images")
         
     except Exception as e:
-        print(f"  ❌ Error processing product {product_name}: {str(e)}")
+        from services.image_generator import OpenAIConfigError
+        from database import SubtaskStatusEnum, SessionLocal
+        
+        try:
+            from openai import AuthenticationError, RateLimitError
+            has_openai = True
+        except ImportError:
+            has_openai = False
+        
+        # Determine error type and create user-friendly message
+        if isinstance(e, OpenAIConfigError):
+            error_msg = f"Configuration Error: {str(e)}"
+        elif has_openai and isinstance(e, AuthenticationError):
+            error_msg = "Authentication Error: Invalid OpenAI API key. Please check your OPENAI_API_KEY in backend/.env"
+        elif has_openai and isinstance(e, RateLimitError):
+            error_msg = "Rate Limit Error: OpenAI API rate limit exceeded. Please try again later."
+        else:
+            error_msg = str(e)
+        
+        print(f"  ❌ Error processing product {product_name}: {error_msg}")
+        
+        # Mark all pending subtasks for this product as failed
+        db = SessionLocal()
+        try:
+            from database import Subtask
+            subtasks = db.query(Subtask).filter(
+                Subtask.job_id == job_id,
+                Subtask.product_name == product_name,
+                Subtask.status == SubtaskStatusEnum.PENDING
+            ).all()
+            
+            for subtask in subtasks:
+                subtask.status = SubtaskStatusEnum.FAILED
+                subtask.error = error_msg
+            
+            db.commit()
+            print(f"  ⚠️ Marked {len(subtasks)} pending subtasks as failed")
+        finally:
+            db.close()
+        
         raise
     
     return (heroes, resized, localized)

@@ -8,6 +8,7 @@ pillow>=10.0.0
 sse-starlette>=1.6.5
 openai>=1.0.0
 python-dotenv>=1.0.0
+playwright>=1.40.0
 
 
 

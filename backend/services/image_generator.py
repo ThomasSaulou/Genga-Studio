@@ -12,9 +12,14 @@ from pathlib import Path
 from dotenv import load_dotenv
 from pydantic import BaseModel
 import json
-# Load .env from project root
-env_path = Path(__file__).resolve().parent.parent.parent / ".env"
+# Load .env from backend directory
+env_path = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(env_path)
+
+
+class OpenAIConfigError(Exception):
+    """Raised when OpenAI API key is missing or invalid"""
+    pass
 
 
 class ImageGenerator:
@@ -28,6 +33,18 @@ class ImageGenerator:
         if ImageGenerator._shared_client is None:
             if api_key is None:
                 api_key = os.getenv("OPENAI_API_KEY")
+            
+            if not api_key:
+                raise OpenAIConfigError(
+                    "OpenAI API key not found. Please set OPENAI_API_KEY in backend/.env file. "
+                    "Get your API key from https://platform.openai.com/api-keys"
+                )
+            
+            if not api_key.startswith("sk-"):
+                raise OpenAIConfigError(
+                    "Invalid OpenAI API key format. API keys should start with 'sk-'. "
+                    "Please check your OPENAI_API_KEY in backend/.env file."
+                )
             
             ImageGenerator._shared_client = AsyncOpenAI(api_key=api_key)
             print("🔧 Initialized shared AsyncOpenAI client")
@@ -66,12 +83,12 @@ class ImageGenerator:
         # Build content
         content = [{"type": "input_text", "text": prompt}]
         #mock calls for testing
-        # image_base64 = base64.b64encode(b"test").decode("utf-8")
-        # return {
-        #     "image_base64": image_base64,
-        #     "response_id": "test",
-        #     "revised_prompt": "test"
-        # }
+        image_base64 = base64.b64encode(b"test").decode("utf-8")
+        return {
+            "image_base64": image_base64,
+            "response_id": "test",
+            "revised_prompt": "test"
+        }
         
         # Add images if provided
         if images:
@@ -140,6 +157,18 @@ class TextGenerator:
         if TextGenerator._shared_client is None:
             if api_key is None:
                 api_key = os.getenv("OPENAI_API_KEY")
+            
+            if not api_key:
+                raise OpenAIConfigError(
+                    "OpenAI API key not found. Please set OPENAI_API_KEY in backend/.env file. "
+                    "Get your API key from https://platform.openai.com/api-keys"
+                )
+            
+            if not api_key.startswith("sk-"):
+                raise OpenAIConfigError(
+                    "Invalid OpenAI API key format. API keys should start with 'sk-'. "
+                    "Please check your OPENAI_API_KEY in backend/.env file."
+                )
             
             TextGenerator._shared_client = AsyncOpenAI(api_key=api_key)
             print("🔧 Initialized shared AsyncOpenAI client for text")
