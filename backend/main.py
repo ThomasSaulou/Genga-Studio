@@ -49,7 +49,9 @@ async def create_campaign(campaign: CampaignData, background_tasks: BackgroundTa
     Returns job_id for tracking progress via SSE
     """
     # Calculate total creatives to generate
-    total_creatives = len(campaign.products) * len(campaign.target_markets) * len(campaign.aspect_ratios)
+    # Count total countries across all markets
+    total_countries = sum(len(market.countries) for market in campaign.target_markets)
+    total_creatives = len(campaign.products) * total_countries * len(campaign.aspect_ratios)
     
     # Save product images to storage and replace base64 with file paths
     for product in campaign.products:

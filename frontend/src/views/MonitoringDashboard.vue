@@ -289,7 +289,8 @@ const calculateStats = (subtasksByProduct) => {
     processing,
     failed,
     avgDuration,
-    successRate
+    successRate,
+    durations  // Return all durations for global stats
   }
 }
 
@@ -306,13 +307,10 @@ const globalStats = computed(() => {
     completed += campaign.stats.completed
     processing += campaign.stats.processing
     failed += campaign.stats.failed
-  })
-
-  // Fetch all durations
-  campaigns.value.forEach(campaign => {
-    if (campaign.stats.avgDuration > 0) {
-      // This is approximate - ideally we'd get all individual durations
-      allDurations.push(campaign.stats.avgDuration)
+    
+    // Collect all individual durations from this campaign's stats
+    if (campaign.stats.durations && campaign.stats.durations.length > 0) {
+      allDurations.push(...campaign.stats.durations)
     }
   })
 

@@ -152,13 +152,24 @@ async def generate_single_localized_image(
         
         print(f"    ✅ Localized image saved: {filename}")
         
-        # Mark subtask as completed
+        # Mark subtask as completed and increment completed creatives
         if task_name in subtasks:
             update_subtask_status(
                 subtasks[task_name],
                 SubtaskStatusEnum.COMPLETED,
                 result_path=f"/storage/outputs/{campaign_id}/localized/{output_path.name}"
             )
+            
+            # Increment completed creatives count
+            from database import SessionLocal, Job
+            db = SessionLocal()
+            try:
+                job = db.query(Job).filter(Job.job_id == job_id).first()
+                if job:
+                    job.completed_creatives = (job.completed_creatives or 0) + 1
+                    db.commit()
+            finally:
+                db.close()
         
         return output_path
         

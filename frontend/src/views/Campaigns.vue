@@ -108,9 +108,9 @@
               </span>
               <router-link
                 :to="`/monitoring/${selectedCampaignId}`"
-                class="text-sm px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors flex items-center gap-2"
+                class="text-xs px-3 py-1 text-gray-600 hover:text-gray-900 border border-gray-300 rounded hover:bg-gray-50 transition-colors flex items-center gap-1"
               >
-                📊 View Monitoring
+                📊 Monitoring
               </router-link>
             </div>
             <p class="text-sm text-muted-foreground">
@@ -646,17 +646,20 @@
                         <div 
                           v-for="img in getLocalizedByProductAndCountry(product, country)" 
                           :key="img.filename"
-                          class="border rounded-lg overflow-hidden hover:shadow-lg transition-shadow cursor-pointer relative"
+                          class="border rounded-lg hover:shadow-lg transition-shadow cursor-pointer relative group"
+                          style="overflow: visible;"
                           @click="openLocalizedImageModal(img)"
                         >
-                          <img 
-                            :src="`${API_URL}${img.url}`" 
-                            :alt="`${img.product} - ${img.aspect_ratio} - ${img.country}`"
-                            class="w-full h-48 object-cover"
-                          />
+                          <div class="overflow-hidden rounded-t-lg">
+                            <img 
+                              :src="`${API_URL}${img.url}`" 
+                              :alt="`${img.product} - ${img.aspect_ratio} - ${img.country}`"
+                              class="w-full h-48 object-cover"
+                            />
+                          </div>
                           
                           <!-- Validation Overlay -->
-                          <div v-if="img.validation" class="absolute top-2 right-2 flex flex-col gap-1 z-10">
+                          <div v-if="img.validation" class="absolute top-2 right-2 flex flex-col gap-1 z-20">
                             <Tooltip :content="img.validation.brand_compliance_comment">
                               <div 
                                 :class="[
