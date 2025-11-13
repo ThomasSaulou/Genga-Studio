@@ -83,12 +83,12 @@ class ImageGenerator:
         # Build content
         content = [{"type": "input_text", "text": prompt}]
         #mock calls for testing
-        image_base64 = base64.b64encode(b"test").decode("utf-8")
-        return {
-            "image_base64": image_base64,
-            "response_id": "test",
-            "revised_prompt": "test"
-        }
+        # image_base64 = base64.b64encode(b"test").decode("utf-8")
+        # return {
+        #     "image_base64": image_base64,
+        #     "response_id": "test",
+        #     "revised_prompt": "test"
+        # }
         
         # Add images if provided
         if images:
